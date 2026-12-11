@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17132b">
+  <title>Administración | Kamari Shop</title>
+  <link rel="icon" href="icon/image.jpg">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header class="admin-header"><a class="admin-brand" href="index.html"><img src="icon/image.jpg" alt="">KAMARI <span>SHOP</span></a><a href="index.html">← Volver a la tienda</a></header>
+  <main class="admin-main">
+    <section class="login-card" id="loginPanel">
+      <span class="eyebrow">ÁREA PRIVADA</span><h1>Hola de nuevo</h1><p>Inicia sesión para administrar tu tienda.</p>
+      <form id="loginForm">
+        <label>Correo administrador<input name="email" type="email" autocomplete="username" required placeholder="tu-correo@ejemplo.com"></label>
+        <label>Contraseña<input name="password" type="password" autocomplete="current-password" required placeholder="Tu contraseña"></label>
+        <button class="primary-button" type="submit">Iniciar sesión <span>↗</span></button>
+      </form>
+      <p class="form-message" id="loginMessage" role="status"></p>
+      <p class="setup-hint">Configura la URL de Apps Script en <code>config.js</code> antes de iniciar sesión.</p>
+    </section>
+
+    <section class="dashboard" id="dashboard" hidden>
+      <div class="dashboard-heading"><div><span class="eyebrow">PANEL DE CONTROL</span><h1>Tu tienda, a tu manera.</h1><p>Administra el catálogo y los datos de contacto.</p></div><button id="logoutButton" class="secondary-button">Cerrar sesión</button></div>
+      <div class="admin-columns">
+        <section class="admin-card">
+          <h2>Agregar una pieza</h2><p>La imagen se subirá a tu carpeta privada de Drive.</p>
+          <form id="productForm">
+            <label>Nombre del producto<input name="name" required maxlength="80" placeholder="Ej. Collar Aurora"></label>
+            <div class="form-row"><label>Categoría<input name="category" required maxlength="40" placeholder="Joyería"></label><label>Precio<input name="price" type="number" min="0" step="0.01" required placeholder="25.00"></label></div>
+            <label>Descripción<textarea name="description" rows="3" maxlength="240" placeholder="Cuéntale a tus clientes sobre esta pieza"></textarea></label>
+            <div class="form-row"><label>Etiqueta<input name="tag" maxlength="25" placeholder="Nuevo (opcional)"></label><label>Imagen<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label></div>
+            <button class="primary-button" type="submit">Guardar producto <span>＋</span></button>
+          </form>
+          <p class="form-message" id="productMessage" role="status"></p>
+        </section>
+        <section class="admin-card settings-card">
+          <h2>Datos de la tienda</h2><p>Este contacto aparecerá en las consultas de compra.</p>
+          <form id="settingsForm">
+            <label>WhatsApp (código de país + número)<input name="contactPhone" inputmode="tel" placeholder="Ej. 15551234567"></label>
+            <label>Correo de soporte<input name="supportEmail" type="email" required value="kamarishop15@gmail.com"></label>
+            <button class="secondary-button" type="submit">Guardar datos</button>
+          </form>
+          <p class="form-message" id="settingsMessage" role="status"></p>
+        </section>
+      </div>
+      <section class="admin-card inventory"><div class="inventory-heading"><div><h2>Productos publicados</h2><p>Lo que aparece en tu catálogo.</p></div><button class="secondary-button" id="refreshButton">Actualizar</button></div><div id="productList" class="product-list"></div></section>
+    </section>
+  </main>
+  <div class="toast" id="adminToast" role="status" aria-live="polite"></div>
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

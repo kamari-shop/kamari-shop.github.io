@@ -1,1 +1,104 @@
-<h1>hola mundo</h1>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17132b">
+  <meta name="description" content="Descubre piezas especiales en Kamari Shop. Guarda tus favoritas y consulta por WhatsApp.">
+  <title>Kamari Shop | Piezas para brillar</title>
+  <link rel="icon" href="icon/image.jpg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="announcement">Un detalle especial puede cambiarlo todo <span>✦</span> Descubre Kamari Shop</div>
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="Kamari Shop, inicio">
+      <img src="icon/image.jpg" alt="" class="brand-mark">
+      <span class="brand-name">KAMARI <small>SHOP</small></span>
+    </a>
+    <nav class="main-nav" aria-label="Navegación principal">
+      <a href="#catalogo">Catálogo</a>
+      <a href="#nosotros">Nuestra esencia</a>
+      <a href="#contacto">Contacto</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-button" id="themeToggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"><span id="themeIcon">☾</span></button>
+      <button class="cart-button" id="openCart" type="button" aria-label="Abrir carrito">
+        <span class="cart-icon">♧</span><span class="cart-label">Mi carrito</span><span class="cart-count" id="cartCount">0</span>
+      </button>
+      <button class="menu-button" id="menuToggle" type="button" aria-label="Abrir menú" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow"><span class="eyebrow-dot"></span>DETALLES QUE CUENTAN HISTORIAS</span>
+        <h1>Encuentra eso<br>que te hace <em>brillar.</em></h1>
+        <p>Piezas especiales para acompañarte todos los días. Elige tus favoritas y conversemos.</p>
+        <a class="button button-primary" href="#catalogo">Explorar colección <span aria-hidden="true">↗</span></a>
+        <div class="hero-note"><span class="sparkle">✦</span><span><strong>Elegido con cariño</strong><small>Un toque único, a tu manera</small></span></div>
+      </div>
+      <div class="hero-art">
+        <div class="hero-glow"></div>
+        <img src="icon/image.jpg" alt="Emblema de Kamari Shop" class="hero-logo">
+        <div class="floating-note note-top"><span>✧</span> Un brillo para cada día</div>
+        <div class="floating-note note-bottom"><span>♡</span> Hecho para ti</div>
+        <span class="hero-star star-one">✦</span><span class="hero-star star-two">✧</span>
+      </div>
+      <div class="hero-bottom"><span>01 — KAMARI COLLECTION</span><span>HECHO PARA DESCUBRIR <b>✦</b></span></div>
+    </section>
+
+    <section class="benefits" aria-label="Ventajas">
+      <div><span class="benefit-icon">✧</span><span><strong>Selección especial</strong><small>Piezas elegidas para ti</small></span></div>
+      <div><span class="benefit-icon">♡</span><span><strong>Atención cercana</strong><small>Te ayudamos a elegir</small></span></div>
+      <div><span class="benefit-icon">☏</span><span><strong>Compra por mensaje</strong><small>Directo con la tienda</small></span></div>
+    </section>
+
+    <section class="catalog section-wrap" id="catalogo">
+      <div class="section-heading">
+        <div><span class="eyebrow">NUESTRA SELECCIÓN</span><h2>Un mundo de <em>detalles</em></h2></div>
+        <p>Encuentra tu próxima pieza favorita.<br>Guárdala en tu carrito y consúltanos.</p>
+      </div>
+      <div class="catalog-tools">
+        <div class="category-list" id="categoryList" role="group" aria-label="Filtrar por categoría"></div>
+        <label class="search-box"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Buscar en la tienda..." aria-label="Buscar productos"><kbd>⌘ K</kbd></label>
+      </div>
+      <p class="catalog-status" id="catalogStatus" aria-live="polite"></p>
+      <div class="product-grid" id="productGrid"></div>
+    </section>
+
+    <section class="story" id="nosotros">
+      <div class="story-mark"><img src="icon/icon.png" alt="" loading="lazy"></div>
+      <div class="story-copy"><span class="eyebrow">UN POQUITO DE MAGIA</span><h2>Lo bonito está<br>en <em>los detalles.</em></h2><p>En Kamari creemos que las pequeñas cosas pueden hacerte sentir increíble. Explora nuestra selección y encuentra ese detalle que habla de ti.</p><a href="#catalogo" class="text-link">Conoce la colección <span>↗</span></a></div>
+      <div class="story-decoration">K<span>✦</span></div>
+    </section>
+
+    <section class="contact-banner" id="contacto">
+      <div><span class="eyebrow">¿TE GUSTÓ ALGO?</span><h2>Hablemos de tu<br><em>próxima pieza.</em></h2><p>Estamos aquí para ayudarte. Escríbenos y te atendemos con mucho gusto.</p></div>
+      <a class="button button-light" id="contactButton" href="mailto:kamarishop15@gmail.com">Contactar a Kamari <span>↗</span></a>
+      <span class="contact-flower">✿</span>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <a class="brand footer-brand" href="#"><img src="icon/image.jpg" alt="" class="brand-mark"><span class="brand-name">KAMARI <small>SHOP</small></span></a>
+    <p>Un detalle especial, todos los días. <span>✦</span></p>
+    <div class="footer-links"><a href="mailto:kamarishop15@gmail.com">Correo de soporte</a><a href="admin.html">Administrar</a><span>© <span id="year"></span> Kamari Shop</span></div>
+  </footer>
+
+  <button class="install-button" id="installButton" type="button">＋ Instalar app</button>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Tu carrito" aria-hidden="true">
+    <div class="drawer-heading"><div><span class="eyebrow">TUS FAVORITOS</span><h2>Mi carrito <span id="drawerCount">(0)</span></h2></div><button class="icon-button close-drawer" id="closeCart" aria-label="Cerrar carrito">×</button></div>
+    <div class="cart-items" id="cartItems"></div>
+    <div class="cart-footer"><p>Tu carrito se guarda en este dispositivo.</p><button class="button button-primary cart-contact" id="cartContact">Consultar por WhatsApp <span>↗</span></button></div>
+  </aside>
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

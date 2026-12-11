@@ -1,0 +1,160 @@
+(() => {
+  "use strict";
+
+  const config = window.KAMARI_CONFIG || {};
+  const tokenKey = "kamari-admin-token";
+  let token = sessionStorage.getItem(tokenKey) || "";
+  const loginPanel = document.getElementById("loginPanel");
+  const dashboard = document.getElementById("dashboard");
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+  let toastTimer;
+
+  function message(id, text) {
+    document.getElementById(id).textContent = text;
+  }
+
+  function toast(text) {
+    const el = document.getElementById("adminToast");
+    el.textContent = text;
+    el.classList.add("show");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  async function api(action, data = {}, method = "POST") {
+    if (method !== "POST") throw new Error("Método de solicitud no compatible.");
+    return window.KAMARI_API.request(config.scriptUrl, action, { ...data, token });
+  }
+
+  function setLoggedIn(value) {
+    loginPanel.hidden = value;
+    dashboard.hidden = !value;
+  }
+
+  async function loadProducts() {
+    const list = document.getElementById("productList");
+    list.innerHTML = '<p class="empty-inventory">Cargando catálogo…</p>';
+    const result = await api("adminProducts");
+    const products = result.products || [];
+    list.innerHTML = products.length ? products.map(product => `
+      <div class="admin-product">
+        <img src="${esc(product.image)}" alt="">
+        <div><strong>${esc(product.name)}</strong><small>${esc(product.category)} · ${new Intl.NumberFormat("es", { style: "currency", currency: "USD" }).format(Number(product.price) || 0)}</small></div>
+        <button type="button" data-delete="${esc(product.id)}">Eliminar</button>
+      </div>`).join("") : '<p class="empty-inventory">Todavía no hay productos publicados.</p>';
+    list.querySelectorAll("[data-delete]").forEach(button => button.addEventListener("click", async () => {
+      if (!window.confirm("¿Eliminar este producto del catálogo?")) return;
+      button.disabled = true;
+      try {
+        await api("deleteProduct", { id: button.dataset.delete });
+        await loadProducts();
+        toast("Producto eliminado.");
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message);
+      }
+    }));
+  }
+
+  async function loadSettings() {
+    const result = await api("getSettings");
+    const form = document.getElementById("settingsForm");
+    form.elements.contactPhone.value = result.settings.contactPhone || "";
+    form.elements.supportEmail.value = result.settings.supportEmail || "kamarishop15@gmail.com";
+  }
+
+  document.getElementById("loginForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector("button");
+    const values = Object.fromEntries(new FormData(form));
+    submit.disabled = true;
+    message("loginMessage", "Verificando acceso…");
+    try {
+      const result = await api("login", { email: values.email, password: values.password });
+      if (!result.token) throw new Error("El servidor no devolvió una sesión válida.");
+      token = result.token;
+      sessionStorage.setItem(tokenKey, token);
+      setLoggedIn(true);
+      await Promise.all([loadProducts(), loadSettings()]);
+    } catch (error) {
+      message("loginMessage", error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.getElementById("productForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector("button");
+    const file = form.elements.image.files[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      message("productMessage", "La imagen debe pesar menos de 5 MB.");
+      return;
+    }
+    submit.disabled = true;
+    message("productMessage", "Subiendo imagen y guardando producto…");
+    try {
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.readAsDataURL(file);
+      });
+      const values = Object.fromEntries(new FormData(form));
+      await api("addProduct", {
+        product: {
+          name: values.name,
+          category: values.category,
+          price: Number(values.price),
+          description: values.description,
+          tag: values.tag,
+          imageName: file.name,
+          mimeType: file.type,
+          imageBase64: base64
+        }
+      });
+      form.reset();
+      message("productMessage", "Producto publicado correctamente.");
+      await loadProducts();
+    } catch (error) {
+      message("productMessage", error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.getElementById("settingsForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      await api("saveSettings", { settings: values });
+      message("settingsMessage", "Datos de contacto actualizados.");
+    } catch (error) {
+      message("settingsMessage", error.message);
+    }
+  });
+
+  document.getElementById("refreshButton").addEventListener("click", () => loadProducts().catch(error => toast(error.message)));
+  document.getElementById("logoutButton").addEventListener("click", async () => {
+    try { await api("logout"); } catch (error) { console.error("No se pudo cerrar la sesión en el servidor.", error); }
+    token = "";
+    sessionStorage.removeItem(tokenKey);
+    setLoggedIn(false);
+    message("loginMessage", "Sesión cerrada.");
+  });
+
+  if (token) {
+    setLoggedIn(true);
+    Promise.all([loadProducts(), loadSettings()]).catch(error => {
+      token = "";
+      sessionStorage.removeItem(tokenKey);
+      setLoggedIn(false);
+      message("loginMessage", `Tu sesión expiró o no se pudo validar. ${error.message}`);
+    });
+  } else {
+    setLoggedIn(false);
+  }
+})();
