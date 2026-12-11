@@ -1,17 +1,11 @@
 (() => {
   "use strict";
 
-  const demoProducts = [
-    { id: "demo-1", publicId: "p1", name: "Reloj Aurora", category: "Relojes", price: 42, description: "Un clásico delicado para cada ocasión.", image: "icon/image.jpg", images: ["icon/image.jpg"], tag: "Favorito" },
-    { id: "demo-2", publicId: "p2", name: "Aretes Brisa", category: "Accesorios", price: 18, description: "Un toque de luz, ligero y especial.", image: "icon/icontext.png", images: ["icon/icontext.png"], tag: "Nuevo" },
-    { id: "demo-3", publicId: "p3", name: "Collar Estrella", category: "Joyería", price: 26, description: "Una pieza sutil para llevar contigo.", image: "icon/icon.png", images: ["icon/icon.png"], tag: "Popular" },
-    { id: "demo-4", publicId: "p4", name: "Pulsera Destello", category: "Joyería", price: 20, description: "Un pequeño detalle que dice mucho.", image: "icon/image.jpg", images: ["icon/image.jpg"], tag: "" }
-  ];
   const grid = document.getElementById("productGrid");
   const categoriesEl = document.getElementById("categoryList");
   const statusEl = document.getElementById("catalogStatus");
   const cartKey = "kamari-cart-v1";
-  let products = demoProducts;
+  let products = [];
   let activeCategory = "Todo";
   let query = "";
   let deferredInstall = null;
@@ -77,7 +71,9 @@
     const shown = getFilteredProducts();
     setStatus(`${shown.length} ${shown.length === 1 ? "pieza disponible" : "piezas disponibles"}`);
     if (!shown.length) {
-      grid.innerHTML = '<div class="empty-state">No encontramos piezas con esa búsqueda. Prueba otra categoría o palabra.</div>';
+      grid.innerHTML = products.length
+        ? '<div class="empty-state">No encontramos piezas con esa búsqueda. Prueba otra categoría o palabra.</div>'
+        : '<div class="empty-state">Aún no hay productos publicados. Vuelve pronto para descubrir la colección de Kamari Shop.</div>';
       return;
     }
     grid.innerHTML = shown.map(product => `
@@ -234,7 +230,9 @@
   async function loadCatalog() {
     const url = window.KAMARI_CONFIG && window.KAMARI_CONFIG.scriptUrl;
     if (!url) {
-      setStatus("Catálogo de muestra · conecta Apps Script para publicar tus productos.");
+      renderCategories();
+      renderProducts();
+      setStatus("Conecta Apps Script para mostrar los productos publicados.");
       return;
     }
     try {
@@ -255,10 +253,10 @@
       syncProductRoute();
     } catch (error) {
       console.error("No se pudo cargar el catálogo de Kamari Shop.", error);
-      setStatus("No se pudo conectar con el catálogo. Mostramos una selección de ejemplo.");
-      products = demoProducts;
+      products = [];
       renderCategories();
       renderProducts();
+      setStatus("No se pudo conectar con el catálogo. Inténtalo más tarde.");
       syncProductRoute();
     }
   }
