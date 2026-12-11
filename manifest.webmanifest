@@ -1,0 +1,13 @@
+{
+  "name": "Kamari Shop",
+  "short_name": "Kamari",
+  "description": "Descubre piezas especiales en Kamari Shop.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fffdf9",
+  "theme_color": "#17132b",
+  "icons": [
+    { "src": "icon/image.jpg", "sizes": "640x640", "type": "image/jpeg", "purpose": "any" },
+    { "src": "icon/image.jpg", "sizes": "640x640", "type": "image/jpeg", "purpose": "maskable" }
+  ]
+}

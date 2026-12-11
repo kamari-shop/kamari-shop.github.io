@@ -97,10 +97,10 @@
     submit.disabled = true;
     message("productMessage", "Subiendo imagen y guardando producto…");
     try {
-      const base64 = await new Promise((resolve, reject) => {
+      const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
-        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.onload = () => resolve(String(reader.result));
         reader.readAsDataURL(file);
       });
       const values = Object.fromEntries(new FormData(form));
@@ -111,9 +111,7 @@
           price: Number(values.price),
           description: values.description,
           tag: values.tag,
-          imageName: file.name,
-          mimeType: file.type,
-          imageBase64: base64
+          imageDataUrl: dataUrl
         }
       });
       form.reset();
