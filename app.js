@@ -2,10 +2,10 @@
   "use strict";
 
   const demoProducts = [
-    { id: "demo-1", name: "Reloj Aurora", category: "Relojes", price: 42, description: "Un clásico delicado para cada ocasión.", image: "icon/image.jpg", tag: "Favorito" },
-    { id: "demo-2", name: "Aretes Brisa", category: "Accesorios", price: 18, description: "Un toque de luz, ligero y especial.", image: "icon/icontext.png", tag: "Nuevo" },
-    { id: "demo-3", name: "Collar Estrella", category: "Joyería", price: 26, description: "Una pieza sutil para llevar contigo.", image: "icon/icon.png", tag: "Popular" },
-    { id: "demo-4", name: "Pulsera Destello", category: "Joyería", price: 20, description: "Un pequeño detalle que dice mucho.", image: "icon/image.jpg", tag: "" }
+    { id: "demo-1", publicId: "p1", name: "Reloj Aurora", category: "Relojes", price: 42, description: "Un clásico delicado para cada ocasión.", image: "icon/image.jpg", images: ["icon/image.jpg"], tag: "Favorito" },
+    { id: "demo-2", publicId: "p2", name: "Aretes Brisa", category: "Accesorios", price: 18, description: "Un toque de luz, ligero y especial.", image: "icon/icontext.png", images: ["icon/icontext.png"], tag: "Nuevo" },
+    { id: "demo-3", publicId: "p3", name: "Collar Estrella", category: "Joyería", price: 26, description: "Una pieza sutil para llevar contigo.", image: "icon/icon.png", images: ["icon/icon.png"], tag: "Popular" },
+    { id: "demo-4", publicId: "p4", name: "Pulsera Destello", category: "Joyería", price: 20, description: "Un pequeño detalle que dice mucho.", image: "icon/image.jpg", images: ["icon/image.jpg"], tag: "" }
   ];
   const grid = document.getElementById("productGrid");
   const categoriesEl = document.getElementById("categoryList");
@@ -15,6 +15,7 @@
   let activeCategory = "Todo";
   let query = "";
   let deferredInstall = null;
+  let detailProduct = null;
   let toastTimer;
 
   const readCart = () => {
@@ -44,6 +45,24 @@
       && `${product.name} ${product.category} ${product.description}`.toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es")));
   }
 
+  function getPublicId(product) {
+    return product.publicId || `p${products.indexOf(product) + 1}`;
+  }
+
+  function getProductUrl(product) {
+    return `${window.location.origin}${window.location.pathname}#${getPublicId(product)}`;
+  }
+
+  function productWhatsApp(product) {
+    const phone = String((window.KAMARI_CONFIG || {}).contactPhone || "").replace(/\D/g, "");
+    if (!phone) {
+      showToast("La tienda aún no configuró su número de WhatsApp.");
+      return;
+    }
+    const text = `Hola, me interesa adquirir el producto "${product.name}" de Kamari Shop. Lo vi aquí: ${getProductUrl(product)}`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  }
+
   function renderCategories() {
     const categories = ["Todo", ...new Set(products.map(product => product.category).filter(Boolean))];
     categoriesEl.innerHTML = categories.map(category => `<button class="category-chip${activeCategory === category ? " active" : ""}" type="button" data-category="${escapeHtml(category)}">${escapeHtml(category)}</button>`).join("");
@@ -64,18 +83,91 @@
     grid.innerHTML = shown.map(product => `
       <article class="product-card">
         <div class="product-image-wrap">
-          <img class="product-image" src="${escapeHtml(product.image || "icon/image.jpg")}" alt="${escapeHtml(product.name)}" loading="lazy">
+          <button class="product-open" type="button" data-open="${escapeHtml(getPublicId(product))}" aria-label="Ver detalle de ${escapeHtml(product.name)}">
+            <img class="product-image" src="${escapeHtml(product.image || "icon/image.jpg")}" alt="${escapeHtml(product.name)}" loading="lazy">
+          </button>
           ${product.tag ? `<span class="product-tag">${escapeHtml(product.tag)}</span>` : ""}
           <button class="favorite-button" type="button" data-add="${escapeHtml(product.id)}" aria-label="Añadir ${escapeHtml(product.name)} al carrito">♡</button>
         </div>
         <div class="product-info">
           <span class="product-category">${escapeHtml(product.category)}</span>
-          <h3>${escapeHtml(product.name)}</h3>
+          <h3><button class="product-title" type="button" data-open="${escapeHtml(getPublicId(product))}">${escapeHtml(product.name)}</button></h3>
           <p class="product-description">${escapeHtml(product.description || "")}</p>
           <div class="product-bottom"><span class="product-price">${money(product.price)}</span><button class="add-cart" type="button" data-add="${escapeHtml(product.id)}" aria-label="Añadir al carrito">+</button></div>
+          <button class="product-whatsapp" type="button" data-whatsapp="${escapeHtml(product.id)}">Consultar por WhatsApp <span>↗</span></button>
         </div>
       </article>`).join("");
     grid.querySelectorAll("[data-add]").forEach(button => button.addEventListener("click", () => addToCart(button.dataset.add)));
+    grid.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => openProductDetail(button.dataset.open)));
+    grid.querySelectorAll("[data-whatsapp]").forEach(button => button.addEventListener("click", () => {
+      const product = products.find(item => item.id === button.dataset.whatsapp);
+      if (product) productWhatsApp(product);
+    }));
+  }
+
+  function renderProductDetail(product) {
+    detailProduct = product;
+    const dialog = document.getElementById("productDetail");
+    const images = Array.isArray(product.images) ? product.images.map(image => typeof image === "string" ? image : image.url).filter(Boolean) : [];
+    if (!images.length && product.image) images.push(product.image);
+    document.getElementById("detailCategory").textContent = product.category || "Kamari Shop";
+    document.getElementById("detailName").textContent = product.name;
+    document.getElementById("detailPrice").textContent = money(product.price);
+    document.getElementById("detailDescription").textContent = product.description || "Una pieza especial de Kamari Shop.";
+    document.getElementById("detailLinkId").textContent = `Enlace del producto: #${getPublicId(product)}`;
+    const tag = document.getElementById("detailTag");
+    tag.textContent = product.tag || "";
+    tag.hidden = !product.tag;
+    document.getElementById("detailImageCount").textContent = images.length ? `1 / ${images.length} imágenes` : "Sin imágenes";
+    const mainImage = document.getElementById("detailMainImage");
+    mainImage.src = images[0] || "icon/image.jpg";
+    mainImage.alt = product.name;
+    const thumbnails = document.getElementById("detailThumbnails");
+    thumbnails.innerHTML = images.map((image, index) => `
+      <button class="detail-thumbnail${index === 0 ? " active" : ""}" type="button" data-image-index="${index}" aria-label="Ver imagen ${index + 1} de ${escapeHtml(product.name)}">
+        <img src="${escapeHtml(image)}" alt="">
+      </button>`).join("");
+    thumbnails.querySelectorAll("[data-image-index]").forEach(button => button.addEventListener("click", () => {
+      const index = Number(button.dataset.imageIndex);
+      mainImage.src = images[index];
+      document.getElementById("detailImageCount").textContent = `${index + 1} / ${images.length} imágenes`;
+      thumbnails.querySelectorAll(".detail-thumbnail").forEach(item => item.classList.toggle("active", item === button));
+    }));
+    document.getElementById("detailAddCart").onclick = () => addToCart(product.id);
+    document.getElementById("detailWhatsApp").onclick = () => productWhatsApp(product);
+    dialog.hidden = false;
+    document.body.style.overflow = "hidden";
+    document.getElementById("closeDetail").focus();
+  }
+
+  function openProductDetail(publicId) {
+    const product = products.find(item => getPublicId(item) === publicId);
+    if (!product) return;
+    if (window.location.hash !== `#${publicId}`) {
+      window.location.hash = publicId;
+      return;
+    }
+    renderProductDetail(product);
+  }
+
+  function closeProductDetail(clearHash) {
+    document.getElementById("productDetail").hidden = true;
+    detailProduct = null;
+    document.body.style.overflow = "";
+    if (clearHash && /^#p\d+$/i.test(window.location.hash)) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }
+
+  function syncProductRoute() {
+    const match = window.location.hash.match(/^#(p\d+)$/i);
+    if (!match) {
+      if (detailProduct) closeProductDetail(false);
+      return;
+    }
+    const product = products.find(item => getPublicId(item) === match[1].toLowerCase());
+    if (product) renderProductDetail(product);
+    else if (detailProduct) closeProductDetail(false);
   }
 
   function saveCart() {
@@ -160,12 +252,14 @@
       }
       renderCategories();
       renderProducts();
+      syncProductRoute();
     } catch (error) {
       console.error("No se pudo cargar el catálogo de Kamari Shop.", error);
       setStatus("No se pudo conectar con el catálogo. Mostramos una selección de ejemplo.");
       products = demoProducts;
       renderCategories();
       renderProducts();
+      syncProductRoute();
     }
   }
 
@@ -186,6 +280,8 @@
   document.getElementById("openCart").addEventListener("click", () => openDrawer(true));
   document.getElementById("closeCart").addEventListener("click", () => openDrawer(false));
   document.getElementById("drawerBackdrop").addEventListener("click", () => openDrawer(false));
+  document.getElementById("closeDetail").addEventListener("click", () => closeProductDetail(true));
+  window.addEventListener("hashchange", syncProductRoute);
   document.getElementById("cartContact").addEventListener("click", () => { window.location.href = contactHref(); });
   document.getElementById("contactButton").addEventListener("click", event => {
     const phone = window.KAMARI_CONFIG && window.KAMARI_CONFIG.contactPhone;
@@ -208,7 +304,10 @@
       event.preventDefault();
       document.getElementById("searchInput").focus();
     }
-    if (event.key === "Escape") openDrawer(false);
+    if (event.key === "Escape") {
+      if (detailProduct) closeProductDetail(true);
+      else openDrawer(false);
+    }
   });
 
   window.addEventListener("beforeinstallprompt", event => {
@@ -238,5 +337,6 @@
   renderCategories();
   renderProducts();
   renderCart();
+  syncProductRoute();
   loadCatalog();
 })();

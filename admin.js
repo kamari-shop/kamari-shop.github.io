@@ -88,36 +88,59 @@
     event.preventDefault();
     const form = event.currentTarget;
     const submit = form.querySelector("button");
-    const file = form.elements.image.files[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      message("productMessage", "La imagen debe pesar menos de 5 MB.");
+    const files = Array.from(form.elements.images.files || []);
+    if (!files.length || files.length > 10) {
+      message("productMessage", "Selecciona entre 1 y 10 imágenes.");
       return;
     }
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    const invalidFile = files.find(file => !allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024);
+    if (invalidFile) {
+      message("productMessage", `${invalidFile.name}: usa JPG, PNG, WebP o GIF de hasta 5 MB.`);
+      return;
+    }
+
     submit.disabled = true;
-    message("productMessage", "Subiendo imagen y guardando producto…");
+    message("productMessage", "Guardando producto…");
+    let productId = "";
     try {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
-        reader.onload = () => resolve(String(reader.result));
-        reader.readAsDataURL(file);
-      });
       const values = Object.fromEntries(new FormData(form));
-      await api("addProduct", {
+      const created = await api("createProduct", {
         product: {
           name: values.name,
           category: values.category,
           price: Number(values.price),
           description: values.description,
-          tag: values.tag,
-          imageDataUrl: dataUrl
+          tag: values.tag
         }
       });
+      productId = created.id;
+
+      for (let index = 0; index < files.length; index += 1) {
+        message("productMessage", `Subiendo imagen ${index + 1} de ${files.length}…`);
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error(`No se pudo leer ${files[index].name}.`));
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsDataURL(files[index]);
+        });
+        await api("addProductImage", { productId, imageDataUrl: dataUrl });
+      }
+
       form.reset();
-      message("productMessage", "Producto publicado correctamente.");
+      message("productMessage", `Producto publicado con ${files.length} imágenes.`);
       await loadProducts();
     } catch (error) {
+      if (productId) {
+        try {
+          await api("deleteProduct", { id: productId });
+        } catch (cleanupError) {
+          console.error("No se pudo revertir el producto incompleto.", cleanupError);
+          message("productMessage", `${error.message} El producto quedó guardado parcialmente; puedes eliminarlo desde la lista.`);
+          await loadProducts().catch(loadError => console.error("No se pudo actualizar la lista.", loadError));
+          return;
+        }
+      }
       message("productMessage", error.message);
     } finally {
       submit.disabled = false;

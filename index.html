@@ -91,6 +91,29 @@
   <button class="install-button" id="installButton" type="button">＋ Instalar app</button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <div class="detail-backdrop" id="productDetail" hidden>
+    <section class="detail-dialog" role="dialog" aria-modal="true" aria-labelledby="detailName">
+      <header class="detail-header"><a class="detail-brand" href="index.html">KAMARI <span>SHOP</span></a><button class="icon-button" id="closeDetail" type="button" aria-label="Cerrar detalle">×</button></header>
+      <div class="detail-layout">
+        <div class="detail-gallery">
+          <div class="detail-main-image"><img id="detailMainImage" src="" alt=""></div>
+          <p class="detail-image-count" id="detailImageCount"></p>
+          <div class="detail-thumbnails" id="detailThumbnails" aria-label="Imágenes del producto"></div>
+        </div>
+        <div class="detail-information">
+          <span class="eyebrow" id="detailCategory"></span>
+          <h2 id="detailName"></h2>
+          <p class="detail-price" id="detailPrice"></p>
+          <span class="detail-tag" id="detailTag" hidden></span>
+          <p class="detail-description" id="detailDescription"></p>
+          <p class="detail-id" id="detailLinkId"></p>
+          <button class="button button-primary detail-cart" id="detailAddCart" type="button">Guardar en mi carrito <span>＋</span></button>
+          <button class="button button-whatsapp detail-whatsapp" id="detailWhatsApp" type="button">Consultar por WhatsApp <span>↗</span></button>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
   <aside class="cart-drawer" id="cartDrawer" aria-label="Tu carrito" aria-hidden="true">
     <div class="drawer-heading"><div><span class="eyebrow">TUS FAVORITOS</span><h2>Mi carrito <span id="drawerCount">(0)</span></h2></div><button class="icon-button close-drawer" id="closeCart" aria-label="Cerrar carrito">×</button></div>
