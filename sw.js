@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "kamari-shop-v3";
+const CACHE_NAME = "kamari-shop-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -22,6 +22,21 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET" || new URL(event.request.url).origin !== self.location.origin) return;
+  const url = new URL(event.request.url);
+  const appFile = /\/(index\.html|app\.js|styles\.css|config\.js|api\.js)$/.test(url.pathname);
+  if (event.request.mode === "navigate" || appFile) {
+    event.respondWith(fetch(event.request).then(response => {
+      if (response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+      }
+      return response;
+    }).catch(error => caches.match(event.request).then(cached => {
+      if (cached) return cached;
+      throw error;
+    })));
+    return;
+  }
   event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
     if (response.ok) {
       const copy = response.clone();
