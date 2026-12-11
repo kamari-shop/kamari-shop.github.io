@@ -5,6 +5,7 @@
   const categoriesEl = document.getElementById("categoryList");
   const statusEl = document.getElementById("catalogStatus");
   const cartKey = "kamari-cart-v1";
+  const catalogCacheKey = "kamari-catalog-v2";
   let products = [];
   let activeCategory = "Todo";
   let query = "";
@@ -32,6 +33,34 @@
     toast.classList.add("show");
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+
+  function readCatalogCache() {
+    try {
+      const cached = JSON.parse(localStorage.getItem(catalogCacheKey) || "null");
+      if (cached && Array.isArray(cached.products)) return cached;
+    } catch (error) {
+      console.error("No se pudo leer el catálogo guardado.", error);
+    }
+    return null;
+  }
+
+  function saveCatalogCache(version, catalogProducts) {
+    try {
+      localStorage.setItem(catalogCacheKey, JSON.stringify({ version, products: catalogProducts }));
+    } catch (error) {
+      console.error("No se pudo guardar el catálogo en este dispositivo.", error);
+    }
+  }
+
+  function applyPublicSettings(settings) {
+    if (!settings) return;
+    window.KAMARI_CONFIG.contactPhone = settings.contactPhone || "";
+    window.KAMARI_CONFIG.supportEmail = settings.supportEmail || "kamarishop15@gmail.com";
+    document.getElementById("contactButton").href = `mailto:${encodeURIComponent(window.KAMARI_CONFIG.supportEmail)}`;
+    document.querySelectorAll('.site-footer a[href^="mailto:"]').forEach(link => {
+      link.href = `mailto:${encodeURIComponent(window.KAMARI_CONFIG.supportEmail)}`;
+    });
   }
 
   function getFilteredProducts() {
@@ -229,35 +258,63 @@
 
   async function loadCatalog() {
     const url = window.KAMARI_CONFIG && window.KAMARI_CONFIG.scriptUrl;
+    const cached = readCatalogCache();
+    if (cached) {
+      products = cached.products;
+      renderCategories();
+      renderProducts();
+      syncProductRoute();
+    }
     if (!url) {
       renderCategories();
       renderProducts();
-      setStatus("Conecta Apps Script para mostrar los productos publicados.");
+      setStatus(cached ? "Mostrando el catálogo guardado en este dispositivo." : "Conecta Apps Script para mostrar los productos publicados.");
       return;
     }
     try {
+      let versionInfo = null;
+      if (cached) {
+        try {
+          versionInfo = await window.KAMARI_API.jsonp(`${url}?action=version`, 5000);
+        } catch (error) {
+          console.warn("No se pudo comprobar la versión; se actualizará el catálogo.", error);
+        }
+        if (versionInfo && versionInfo.ok === true) {
+          applyPublicSettings(versionInfo.settings);
+          const remoteVersion = Number(versionInfo.version);
+          if (Number.isFinite(remoteVersion) && String(cached.version) === String(remoteVersion)) {
+            setStatus(`${products.length} ${products.length === 1 ? "pieza disponible" : "piezas disponibles"}`);
+            return;
+          }
+        } else {
+          versionInfo = null;
+        }
+      }
+
       const data = await window.KAMARI_API.jsonp(`${url}?action=products`);
       if (!data || data.ok !== true) throw new Error(data && data.error ? data.error : "No se pudo leer el catálogo.");
       if (!Array.isArray(data.products)) throw new Error("El catálogo no tiene el formato esperado.");
       products = data.products;
-      if (data.settings) {
-        window.KAMARI_CONFIG.contactPhone = data.settings.contactPhone || "";
-        window.KAMARI_CONFIG.supportEmail = data.settings.supportEmail || "kamarishop15@gmail.com";
-        document.getElementById("contactButton").href = `mailto:${encodeURIComponent(window.KAMARI_CONFIG.supportEmail)}`;
-        document.querySelectorAll('.site-footer a[href^="mailto:"]').forEach(link => {
-          link.href = `mailto:${encodeURIComponent(window.KAMARI_CONFIG.supportEmail)}`;
-        });
-      }
+      applyPublicSettings(data.settings || (versionInfo && versionInfo.settings));
+      saveCatalogCache(data.version ?? (versionInfo && versionInfo.version) ?? null, products);
       renderCategories();
       renderProducts();
       syncProductRoute();
     } catch (error) {
       console.error("No se pudo cargar el catálogo de Kamari Shop.", error);
-      products = [];
-      renderCategories();
-      renderProducts();
-      setStatus("No se pudo conectar con el catálogo. Inténtalo más tarde.");
-      syncProductRoute();
+      if (cached) {
+        products = cached.products;
+        renderCategories();
+        renderProducts();
+        syncProductRoute();
+        setStatus("Mostrando el catálogo guardado; no se pudo comprobar si hay novedades.");
+      } else {
+        products = [];
+        renderCategories();
+        renderProducts();
+        setStatus("No se pudo conectar con el catálogo. Inténtalo más tarde.");
+        syncProductRoute();
+      }
     }
   }
 

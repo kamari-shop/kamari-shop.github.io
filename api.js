@@ -7,11 +7,11 @@
     return "kamariJsonp_" + Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
   }
 
-  function jsonp(url) {
+  function jsonp(url, timeoutMs = 15000) {
     return new Promise((resolve, reject) => {
       const callback = callbackName();
       const script = document.createElement("script");
-      const timeout = window.setTimeout(() => finish(new Error("Se agotó el tiempo de espera del servicio.")), 15000);
+      const timeout = window.setTimeout(() => finish(new Error("Se agotó el tiempo de espera del servicio.")), timeoutMs);
       function finish(error, result) {
         window.clearTimeout(timeout);
         delete window[callback];
