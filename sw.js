@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "kamari-shop-v5";
+const CACHE_NAME = "kamari-shop-v6";
 const IMAGE_CACHE_NAME = "kamari-product-images-v1";
 const APP_SHELL = [
   "./",
