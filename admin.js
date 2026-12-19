@@ -59,8 +59,11 @@
   async function loadSettings() {
     const result = await api("getSettings");
     const form = document.getElementById("settingsForm");
-    form.elements.contactPhone.value = result.settings.contactPhone || "";
-    form.elements.supportEmail.value = result.settings.supportEmail || "kamarishop15@gmail.com";
+    const settings = result.settings || {};
+    form.elements.contactPhone.value = settings.contactPhone || "";
+    form.elements.supportEmail.value = settings.supportEmail || "";
+    const methods = Array.isArray(settings.paymentMethods) ? settings.paymentMethods : [];
+    form.elements.paymentMethods.value = methods.join("\n");
   }
 
   document.getElementById("loginForm").addEventListener("submit", async event => {
@@ -149,12 +152,33 @@
 
   document.getElementById("settingsForm").addEventListener("submit", async event => {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const form = event.currentTarget;
+    const submit = form.querySelector("button[type=\"submit\"]");
+    const values = Object.fromEntries(new FormData(form));
+    const paymentMethods = String(values.paymentMethods || "")
+      .split(/\r?\n|\||,/)
+      .map(v => v.trim())
+      .filter(Boolean);
+    submit.disabled = true;
+    message("settingsMessage", "Guardando datos…");
     try {
-      await api("saveSettings", { settings: values });
-      message("settingsMessage", "Datos de contacto actualizados.");
+      const result = await api("saveSettings", {
+        settings: {
+          contactPhone: values.contactPhone || "",
+          supportEmail: values.supportEmail || "",
+          paymentMethods
+        }
+      });
+      const saved = (result.settings && Array.isArray(result.settings.paymentMethods))
+        ? result.settings.paymentMethods
+        : paymentMethods;
+      form.elements.paymentMethods.value = saved.join("\n");
+      message("settingsMessage", "Datos de la tienda actualizados.");
+      toast("Configuración guardada.");
     } catch (error) {
       message("settingsMessage", error.message);
+    } finally {
+      submit.disabled = false;
     }
   });
 

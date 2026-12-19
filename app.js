@@ -5,8 +5,9 @@
   const categoriesEl = document.getElementById("categoryList");
   const statusEl = document.getElementById("catalogStatus");
   const cartKey = "kamari-cart-v1";
-  const catalogCacheKey = "kamari-catalog-v2";
+  const paymentKey = "kamari-payment-method";
   let products = [];
+  let paymentMethods = [];
   let activeCategory = "Todo";
   let query = "";
   let deferredInstall = null;
@@ -26,6 +27,11 @@
   const money = value => new Intl.NumberFormat("es", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(Number(value) || 0);
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const setStatus = message => { statusEl.textContent = message; };
+  const syncBodyScroll = () => {
+    const drawerOpen = document.getElementById("cartDrawer").classList.contains("open");
+    const detailOpen = !document.getElementById("productDetail").hidden;
+    document.body.style.overflow = (drawerOpen || detailOpen) ? "hidden" : "";
+  };
 
   function showToast(message) {
     const toast = document.getElementById("toast");
@@ -35,32 +41,59 @@
     toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2600);
   }
 
-  function readCatalogCache() {
+  function clearLegacyCatalogCache() {
     try {
-      const cached = JSON.parse(localStorage.getItem(catalogCacheKey) || "null");
-      if (cached && Array.isArray(cached.products)) return cached;
+      localStorage.removeItem("kamari-catalog-v2");
+      localStorage.removeItem("kamari-catalog-v1");
     } catch (error) {
-      console.error("No se pudo leer el catálogo guardado.", error);
+      console.warn("No se pudo limpiar la caché anterior.", error);
     }
-    return null;
   }
 
-  function saveCatalogCache(version, catalogProducts) {
-    try {
-      localStorage.setItem(catalogCacheKey, JSON.stringify({ version, products: catalogProducts }));
-    } catch (error) {
-      console.error("No se pudo guardar el catálogo en este dispositivo.", error);
+  function normalizePaymentMethods(value) {
+    const source = Array.isArray(value) ? value : String(value || "").split(/\||\n|,/);
+    const seen = new Set();
+    const result = [];
+    source.forEach(item => {
+      const name = String(item || "").trim().slice(0, 40);
+      const key = name.toLocaleLowerCase("es");
+      if (!name || seen.has(key)) return;
+      seen.add(key);
+      result.push(name);
+    });
+    return result.slice(0, 12);
+  }
+
+  function selectedPaymentMethod() {
+    const select = document.getElementById("paymentMethod");
+    const value = select ? select.value : "";
+    return paymentMethods.includes(value) ? value : "";
+  }
+
+  function renderPaymentMethods() {
+    const select = document.getElementById("paymentMethod");
+    const note = document.getElementById("paymentNote");
+    if (!select) return;
+    const saved = localStorage.getItem(paymentKey) || "";
+    paymentMethods = normalizePaymentMethods(paymentMethods);
+    select.innerHTML = '<option value="">Selecciona un método</option>' + paymentMethods.map(method =>
+      `<option value="${escapeHtml(method)}">${escapeHtml(method)}</option>`
+    ).join("");
+    if (paymentMethods.includes(saved)) select.value = saved;
+    if (note) {
+      note.textContent = paymentMethods.length
+        ? "Elige cómo prefieres pagar al consultar."
+        : "La tienda aún no configuró métodos de pago. Puedes consultar igual.";
     }
   }
 
   function applyPublicSettings(settings) {
     if (!settings) return;
     window.KAMARI_CONFIG.contactPhone = settings.contactPhone || "";
-    window.KAMARI_CONFIG.supportEmail = settings.supportEmail || "kamarishop15@gmail.com";
-    document.getElementById("contactButton").href = `mailto:${encodeURIComponent(window.KAMARI_CONFIG.supportEmail)}`;
-    document.querySelectorAll('.site-footer a[href^="mailto:"]').forEach(link => {
-      link.href = `mailto:${encodeURIComponent(window.KAMARI_CONFIG.supportEmail)}`;
-    });
+    window.KAMARI_CONFIG.supportEmail = settings.supportEmail || "";
+    window.KAMARI_CONFIG.paymentMethods = Array.isArray(settings.paymentMethods) ? settings.paymentMethods : [];
+    paymentMethods = normalizePaymentMethods(window.KAMARI_CONFIG.paymentMethods);
+    renderPaymentMethods();
   }
 
   function getFilteredProducts() {
@@ -133,35 +166,39 @@
   function renderProductDetail(product) {
     detailProduct = product;
     const dialog = document.getElementById("productDetail");
-    const images = Array.isArray(product.images) ? product.images.map(image => typeof image === "string" ? image : image.url).filter(Boolean) : [];
+    const images = Array.isArray(product.images)
+      ? product.images.map(image => typeof image === "string" ? image : (image && image.url)).filter(Boolean)
+      : [];
     if (!images.length && product.image) images.push(product.image);
+    const safeImages = images.length ? images : ["icon/image.jpg"];
     document.getElementById("detailCategory").textContent = product.category || "Kamari Shop";
     document.getElementById("detailName").textContent = product.name;
     document.getElementById("detailPrice").textContent = money(product.price);
     document.getElementById("detailDescription").textContent = product.description || "Una pieza especial de Kamari Shop.";
-    document.getElementById("detailLinkId").textContent = `Enlace del producto: #${getPublicId(product)}`;
+    const detailLink = document.getElementById("detailLinkId");
+    if (detailLink) { detailLink.textContent = ""; detailLink.hidden = true; }
     const tag = document.getElementById("detailTag");
     tag.textContent = product.tag || "";
     tag.hidden = !product.tag;
     document.getElementById("detailImageCount").textContent = images.length ? `1 / ${images.length} imágenes` : "Sin imágenes";
     const mainImage = document.getElementById("detailMainImage");
-    mainImage.src = images[0] || "icon/image.jpg";
+    mainImage.src = safeImages[0];
     mainImage.alt = product.name;
     const thumbnails = document.getElementById("detailThumbnails");
-    thumbnails.innerHTML = images.map((image, index) => `
+    thumbnails.innerHTML = safeImages.length > 1 ? safeImages.map((image, index) => `
       <button class="detail-thumbnail${index === 0 ? " active" : ""}" type="button" data-image-index="${index}" aria-label="Ver imagen ${index + 1} de ${escapeHtml(product.name)}">
         <img src="${escapeHtml(image)}" alt="">
-      </button>`).join("");
+      </button>`).join("") : "";
     thumbnails.querySelectorAll("[data-image-index]").forEach(button => button.addEventListener("click", () => {
       const index = Number(button.dataset.imageIndex);
-      mainImage.src = images[index];
-      document.getElementById("detailImageCount").textContent = `${index + 1} / ${images.length} imágenes`;
+      mainImage.src = safeImages[index];
+      document.getElementById("detailImageCount").textContent = `${index + 1} / ${safeImages.length} imágenes`;
       thumbnails.querySelectorAll(".detail-thumbnail").forEach(item => item.classList.toggle("active", item === button));
     }));
     document.getElementById("detailAddCart").onclick = () => addToCart(product.id);
     document.getElementById("detailWhatsApp").onclick = () => productWhatsApp(product);
     dialog.hidden = false;
-    document.body.style.overflow = "hidden";
+    syncBodyScroll();
     document.getElementById("closeDetail").focus();
   }
 
@@ -178,7 +215,7 @@
   function closeProductDetail(clearHash) {
     document.getElementById("productDetail").hidden = true;
     detailProduct = null;
-    document.body.style.overflow = "";
+    syncBodyScroll();
     if (clearHash && /^#p\d+$/i.test(window.location.hash)) {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
@@ -216,9 +253,20 @@
   }
 
   function renderCart() {
+    const available = cart.filter(item => products.some(product => product.id === item.id));
+    if (available.length !== cart.length) {
+      cart = available;
+      try { localStorage.setItem(cartKey, JSON.stringify(cart)); } catch (error) { /* ignore */ }
+    }
     const count = cart.reduce((total, item) => total + item.quantity, 0);
+    const total = cart.reduce((sum, item) => {
+      const product = products.find(candidate => candidate.id === item.id);
+      return sum + (product ? (Number(product.price) || 0) * item.quantity : 0);
+    }, 0);
     document.getElementById("cartCount").textContent = count;
     document.getElementById("drawerCount").textContent = `(${count})`;
+    const totalEl = document.getElementById("cartTotal");
+    if (totalEl) totalEl.textContent = money(total);
     const cartItems = document.getElementById("cartItems");
     if (!cart.length) {
       cartItems.innerHTML = '<div class="cart-empty">Tu carrito está esperando una pieza especial. ✦</div>';
@@ -240,81 +288,64 @@
     drawer.classList.toggle("open", open);
     drawer.setAttribute("aria-hidden", String(!open));
     document.getElementById("drawerBackdrop").hidden = !open;
-    document.body.style.overflow = open ? "hidden" : "";
+    syncBodyScroll();
     if (open) document.getElementById("closeCart").focus();
   }
 
   function contactHref() {
     const config = window.KAMARI_CONFIG || {};
     const phone = String(config.contactPhone || "").replace(/\D/g, "");
-    const email = config.supportEmail || "kamarishop15@gmail.com";
+    const email = config.supportEmail || "";
     const items = cart.map(item => {
       const product = products.find(candidate => candidate.id === item.id);
       return product ? `• ${product.name} x${item.quantity} — ${money(product.price * item.quantity)}` : "";
     }).filter(Boolean);
-    const message = items.length ? `Hola, me interesan estas piezas de Kamari Shop:\n${items.join("\n")}\n\n¿Me pueden ayudar?` : "Hola, me gustaría conocer más sobre Kamari Shop.";
-    return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}` : `mailto:${email}?subject=${encodeURIComponent("Consulta Kamari Shop")}&body=${encodeURIComponent(message)}`;
+    const payment = selectedPaymentMethod();
+    const total = cart.reduce((sum, item) => {
+      const product = products.find(candidate => candidate.id === item.id);
+      return sum + (product ? (Number(product.price) || 0) * item.quantity : 0);
+    }, 0);
+    let message = items.length
+      ? `Hola, me interesan estas piezas de Kamari Shop:\n${items.join("\n")}\n\nTotal estimado: ${money(total)}`
+      : "Hola, me gustaría conocer más sobre Kamari Shop.";
+    if (payment) message += `\nMétodo de pago preferido: ${payment}`;
+    message += "\n\n¿Me pueden ayudar?";
+    if (phone) return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    if (email) return `mailto:${email}?subject=${encodeURIComponent("Consulta Kamari Shop")}&body=${encodeURIComponent(message)}`;
+    return "";
   }
 
   async function loadCatalog() {
+    clearLegacyCatalogCache();
     const url = window.KAMARI_CONFIG && window.KAMARI_CONFIG.scriptUrl;
-    const cached = readCatalogCache();
-    if (cached) {
-      products = cached.products;
-      renderCategories();
-      renderProducts();
-      syncProductRoute();
-    }
     if (!url) {
       renderCategories();
       renderProducts();
-      setStatus(cached ? "Mostrando el catálogo guardado en este dispositivo." : "Conecta Apps Script para mostrar los productos publicados.");
+      renderCart();
+      renderPaymentMethods();
+      setStatus("No se pudo cargar el cat?logo en este momento.");
       return;
     }
+    setStatus("Cargando catálogo…");
     try {
-      let versionInfo = null;
-      if (cached) {
-        try {
-          versionInfo = await window.KAMARI_API.jsonp(`${url}?action=version`, 5000);
-        } catch (error) {
-          console.warn("No se pudo comprobar la versión; se actualizará el catálogo.", error);
-        }
-        if (versionInfo && versionInfo.ok === true) {
-          applyPublicSettings(versionInfo.settings);
-          const remoteVersion = Number(versionInfo.version);
-          if (Number.isFinite(remoteVersion) && String(cached.version) === String(remoteVersion)) {
-            setStatus(`${products.length} ${products.length === 1 ? "pieza disponible" : "piezas disponibles"}`);
-            return;
-          }
-        } else {
-          versionInfo = null;
-        }
-      }
-
       const data = await window.KAMARI_API.jsonp(`${url}?action=products`);
       if (!data || data.ok !== true) throw new Error(data && data.error ? data.error : "No se pudo leer el catálogo.");
       if (!Array.isArray(data.products)) throw new Error("El catálogo no tiene el formato esperado.");
       products = data.products;
-      applyPublicSettings(data.settings || (versionInfo && versionInfo.settings));
-      saveCatalogCache(data.version ?? (versionInfo && versionInfo.version) ?? null, products);
+      applyPublicSettings(data.settings);
       renderCategories();
       renderProducts();
+      renderCart();
       syncProductRoute();
     } catch (error) {
       console.error("No se pudo cargar el catálogo de Kamari Shop.", error);
-      if (cached) {
-        products = cached.products;
-        renderCategories();
-        renderProducts();
-        syncProductRoute();
-        setStatus("Mostrando el catálogo guardado; no se pudo comprobar si hay novedades.");
-      } else {
-        products = [];
-        renderCategories();
-        renderProducts();
-        setStatus("No se pudo conectar con el catálogo. Inténtalo más tarde.");
-        syncProductRoute();
-      }
+      products = [];
+      renderCategories();
+      renderProducts();
+      renderCart();
+      renderPaymentMethods();
+      setStatus("No se pudo conectar con el catálogo. Revisa tu conexión e inténtalo más tarde.");
+      syncProductRoute();
     }
   }
 
@@ -337,10 +368,16 @@
   document.getElementById("drawerBackdrop").addEventListener("click", () => openDrawer(false));
   document.getElementById("closeDetail").addEventListener("click", () => closeProductDetail(true));
   window.addEventListener("hashchange", syncProductRoute);
-  document.getElementById("cartContact").addEventListener("click", () => { window.location.href = contactHref(); });
+  const paymentSelect = document.getElementById("paymentMethod");
+  if (paymentSelect) paymentSelect.addEventListener("change", () => {
+    try { localStorage.setItem(paymentKey, paymentSelect.value || ""); } catch (error) { /* ignore */ }
+  });
+  document.getElementById("cartContact").addEventListener("click", () => {
+    if (!cart.length) { showToast("Tu carrito está vacío. Añade una pieza para consultar."); return; }
+    window.location.href = contactHref();
+  });
   document.getElementById("contactButton").addEventListener("click", event => {
-    const phone = window.KAMARI_CONFIG && window.KAMARI_CONFIG.contactPhone;
-    if (phone) event.currentTarget.href = contactHref();
+    event.currentTarget.href = contactHref();
   });
   document.getElementById("year").textContent = new Date().getFullYear();
   const menuToggle = document.getElementById("menuToggle");

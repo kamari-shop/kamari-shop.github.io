@@ -20,14 +20,14 @@
         else resolve(result);
       }
       window[callback] = result => finish(null, result);
-      script.onerror = () => finish(new Error("No se pudo conectar con Google Apps Script."));
+      script.onerror = () => finish(new Error("No se pudo conectar con el servicio."));
       script.src = `${url}${url.includes("?") ? "&" : "?"}callback=${callback}`;
       document.head.appendChild(script);
     });
   }
 
   async function request(url, action, data = {}) {
-    if (!url) throw new Error("Falta configurar la URL de Apps Script en config.js.");
+    if (!url) throw new Error("El servicio no est? disponible en este momento.");
     const bytes = new Uint8Array(18);
     crypto.getRandomValues(bytes);
     const requestId = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
@@ -40,7 +40,7 @@
         const result = await jsonp(responseUrl);
         if (!result.pending) return result;
       }
-      throw new Error("Apps Script no respondió a tiempo. Inténtalo nuevamente.");
+      throw new Error("el servicio no respondió a tiempo. Inténtalo nuevamente.");
     })();
 
     try {
@@ -51,7 +51,7 @@
         body: payload
       });
     } catch (error) {
-      throw new Error(`No se pudo enviar la solicitud a Apps Script: ${error.message}`);
+      throw new Error(`No se pudo enviar la solicitud: ${error.message}`);
     }
 
     const result = await responsePromise;

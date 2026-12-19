@@ -1,12 +1,9 @@
-const PRODUCT_HEADERS = ["id", "name", "category", "price", "description", "tag", "imagePreview", "imageUrl", "imageFileId", "imageFolderId", "createdAt", "imagesJson", "publicId"];
-const LEGACY_PRODUCT_HEADERS = ["id", "name", "category", "price", "description", "tag", "image", "imageFileId", "imageFolderId", "createdAt"];
-const OLDER_PRODUCT_HEADERS = ["id", "name", "category", "price", "description", "tag", "image", "imageFileId", "createdAt"];
-const IMAGE_PRODUCT_HEADERS = ["id", "name", "category", "price", "description", "tag", "imagePreview", "imageUrl", "imageFileId", "imageFolderId", "createdAt"];
+﻿const PRODUCT_HEADERS = ["id", "name", "category", "price", "description", "tag", "imagePreview", "imageUrl", "imageFileId", "imageFolderId", "createdAt", "images", "publicId"];
 const SESSION_TTL_SECONDS = 21600;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_PRODUCT_IMAGES = 10;
-const DEFAULT_SPREADSHEET_ID = "1KDDZgM_rzhvG40f65-K6Dz-KLFNqrKgBOwHLnQ4e4As";
-const DEFAULT_DRIVE_FOLDER_ID = "1cD60ZA9483YMOsvqhH4GzwG10i3TAAt4";
+const DEFAULT_SPREADSHEET_ID = "";
+const DEFAULT_DRIVE_FOLDER_ID = "";
 
 function doGet(e) {
   const action = e && e.parameter ? e.parameter.action : "";
@@ -132,7 +129,8 @@ function setupStore() {
     folderId = DEFAULT_DRIVE_FOLDER_ID;
     properties.setProperty("DRIVE_FOLDER_ID", folderId);
   }
-  if (!properties.getProperty("SUPPORT_EMAIL")) properties.setProperty("SUPPORT_EMAIL", "kamarishop15@gmail.com");
+  if (properties.getProperty("SUPPORT_EMAIL") === null) properties.setProperty("SUPPORT_EMAIL", "");
+  if (!properties.getProperty("PAYMENT_METHODS")) properties.setProperty("PAYMENT_METHODS", JSON.stringify(["Efectivo", "Transferencia"]));
   if (properties.getProperty("CATALOG_VERSION") === null) {
     properties.setProperty("CATALOG_VERSION", String(Math.max(0, sheet.getLastRow() - 1)));
   }
@@ -184,24 +182,34 @@ function requireSession_(token) {
   return email;
 }
 
+function parseImagesCell_(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return [];
+  if (raw.charAt(0) === "[") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map(function (item) {
+          if (typeof item === "string") return item.trim();
+          return String((item && (item.url || item.imageUrl)) || "").trim();
+        }).filter(Boolean);
+      }
+    } catch (error) {
+      // fall through to pipe format
+    }
+  }
+  return raw.split("|").map(function (part) { return part.trim(); }).filter(Boolean);
+}
+
 function readProducts() {
   const sheet = getProductsSheet_();
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
   const rows = sheet.getRange(2, 1, lastRow - 1, PRODUCT_HEADERS.length).getValues();
-  return rows.filter(row => row[0]).map(row => {
-    let images = [];
-    try {
-      images = row[11] ? JSON.parse(String(row[11])) : [];
-      if (!Array.isArray(images)) images = [];
-    } catch (error) {
-      console.error("Could not parse product image list for " + row[0] + ": " + error.message);
-    }
-    if (!images.length && row[7]) {
-      images = [{ url: row[8] ? driveImageUrl_(row[8]) : String(row[7]), fileId: String(row[8] || "") }];
-    }
-    const imageUrls = images.map(image => typeof image === "string" ? image : String(image.url || "")).filter(Boolean);
-    const primaryImage = row[8] ? driveImageUrl_(row[8]) : String(row[7] || imageUrls[0] || "");
+  return rows.filter(function (row) { return row[0]; }).map(function (row) {
+    const imageUrls = parseImagesCell_(row[11]);
+    const primaryImage = imageUrls[0] || (row[8] ? driveImageUrl_(row[8]) : String(row[7] || ""));
+    const images = imageUrls.length ? imageUrls : (primaryImage ? [primaryImage] : []);
     return {
       id: String(row[0]),
       name: String(row[1]),
@@ -210,7 +218,7 @@ function readProducts() {
       description: String(row[4]),
       tag: String(row[5]),
       image: primaryImage,
-      images: imageUrls.length ? imageUrls : (primaryImage ? [primaryImage] : []),
+      images: images,
       imageFileId: String(row[8] || ""),
       publicId: String(row[12] || "")
     };
@@ -245,7 +253,7 @@ function createProduct_(product) {
       "",
       productFolder.getId(),
       new Date(),
-      "[]",
+      "",
       publicId
     ]);
     const productRow = sheet.getLastRow();
@@ -254,11 +262,7 @@ function createProduct_(product) {
     return { ok: true, id: id, publicId: publicId };
   } catch (error) {
     if (productFolder) {
-      try {
-        productFolder.setTrashed(true);
-      } catch (cleanupError) {
-        console.error("Could not clean up the failed product upload: " + cleanupError.message);
-      }
+      try { productFolder.setTrashed(true); } catch (cleanupError) { console.error("Could not clean up the failed product upload: " + cleanupError.message); }
     }
     throw error;
   } finally {
@@ -276,10 +280,10 @@ function addProductImage_(productId, imageDataUrl) {
     const lastRow = sheet.getLastRow();
     if (lastRow < 2) throw new Error("Primero guarda los datos del producto.");
     const rows = sheet.getRange(2, 1, lastRow - 1, PRODUCT_HEADERS.length).getValues();
-    const index = rows.findIndex(row => String(row[0]) === String(productId));
+    const index = rows.findIndex(function (row) { return String(row[0]) === String(productId); });
     if (index < 0) throw new Error("No se encontró el producto al que pertenece esta imagen.");
     const row = rows[index];
-    const images = row[11] ? JSON.parse(String(row[11])) : [];
+    const images = parseImagesCell_(row[11]);
     if (images.length >= MAX_PRODUCT_IMAGES) throw new Error("Cada producto admite hasta 10 imágenes.");
     const folderId = String(row[9] || "");
     if (!folderId) throw new Error("El producto no tiene una carpeta de imágenes asignada.");
@@ -289,9 +293,9 @@ function addProductImage_(productId, imageDataUrl) {
     const match = imageUrl.match(/\/d\/([^/=]+)/);
     if (!match) throw new Error("No se pudo obtener el identificador de la imagen guardada.");
     file = DriveApp.getFileById(match[1]);
-    images.push({ url: imageUrl, fileId: match[1] });
+    images.push(imageUrl);
     const productRow = index + 2;
-    sheet.getRange(productRow, 12).setValue(JSON.stringify(images));
+    sheet.getRange(productRow, 12).setValue(images.join("|"));
     if (images.length === 1) {
       sheet.getRange(productRow, 7).setFormula("=IMAGE(H" + productRow + ")");
       sheet.getRange(productRow, 8, 1, 2).setValues([[imageUrl, match[1]]]);
@@ -299,7 +303,7 @@ function addProductImage_(productId, imageDataUrl) {
     bumpCatalogVersion_();
     return { ok: true, count: images.length, image: imageUrl };
   } catch (error) {
-    if (file) file.setTrashed(true);
+    if (file) try { file.setTrashed(true); } catch (e) {}
     throw error;
   } finally {
     lock.releaseLock();
@@ -325,7 +329,7 @@ function nextPublicId_() {
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {
     const ids = sheet.getRange(2, 13, lastRow - 1, 1).getValues();
-    const maxExistingId = ids.reduce((max, row) => {
+    const maxExistingId = ids.reduce(function (max, row) {
       const match = String(row[0] || "").match(/^p(\d+)$/);
       return match ? Math.max(max, Number(match[1])) : max;
     }, 0);
@@ -345,7 +349,7 @@ function deleteProduct_(id) {
     const lastRow = sheet.getLastRow();
     if (lastRow < 2) throw new Error("El producto no existe.");
     const rows = sheet.getRange(2, 1, lastRow - 1, PRODUCT_HEADERS.length).getValues();
-    const index = rows.findIndex(row => String(row[0]) === normalizedId);
+    const index = rows.findIndex(function (row) { return String(row[0]) === normalizedId; });
     if (index < 0) throw new Error("El producto ya no está en el catálogo.");
     const row = rows[index];
     if (row[9]) {
@@ -367,24 +371,43 @@ function deleteProduct_(id) {
 }
 
 function deleteProductImages_(row) {
-  let images = [];
-  try {
-    images = row[11] ? JSON.parse(String(row[11])) : [];
-  } catch (error) {
-    console.error("Could not parse image list while deleting product: " + error.message);
-  }
+  const images = parseImagesCell_(row[11]);
   if (!images.length) {
     deleteImage_(row[7]);
     return;
   }
-  images.forEach(image => deleteImage_(typeof image === "string" ? image : image.url));
+  images.forEach(function (image) { deleteImage_(image); });
+}
+
+function normalizePaymentMethods_(value) {
+  let items = [];
+  if (Array.isArray(value)) items = value;
+  else if (typeof value === "string") items = value.split(/\||\n|,/);
+  else items = [];
+  const seen = {};
+  const result = [];
+  items.forEach(function (item) {
+    const name = String(item || "").trim().slice(0, 40);
+    const key = name.toLowerCase();
+    if (!name || seen[key]) return;
+    seen[key] = true;
+    result.push(name);
+  });
+  return result.slice(0, 12);
 }
 
 function getPublicSettings_() {
   const properties = PropertiesService.getScriptProperties();
+  let paymentMethods = [];
+  try {
+    paymentMethods = normalizePaymentMethods_(JSON.parse(properties.getProperty("PAYMENT_METHODS") || "[]"));
+  } catch (error) {
+    paymentMethods = normalizePaymentMethods_(properties.getProperty("PAYMENT_METHODS") || "");
+  }
   return {
     contactPhone: properties.getProperty("CONTACT_PHONE") || "",
-    supportEmail: properties.getProperty("SUPPORT_EMAIL") || "kamarishop15@gmail.com"
+    supportEmail: properties.getProperty("SUPPORT_EMAIL") || "",
+    paymentMethods: paymentMethods
   };
 }
 
@@ -393,25 +416,39 @@ function saveSettings_(settings) {
   const phone = String(settings.contactPhone || "").replace(/[^\d+]/g, "").slice(0, 20);
   const email = String(settings.supportEmail || "").trim().toLowerCase();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Escribe un correo de soporte válido.");
+  const paymentMethods = normalizePaymentMethods_(settings.paymentMethods);
   const properties = PropertiesService.getScriptProperties();
   properties.setProperty("CONTACT_PHONE", phone);
-  properties.setProperty("SUPPORT_EMAIL", email || "kamarishop15@gmail.com");
-  return { ok: true };
+  properties.setProperty("SUPPORT_EMAIL", email || "");
+  properties.setProperty("PAYMENT_METHODS", JSON.stringify(paymentMethods));
+  bumpCatalogVersion_();
+  return { ok: true, settings: getPublicSettings_() };
 }
 
 function getProductsSheet_() {
-  const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
-  if (!spreadsheetId) throw new Error("Primero ejecuta setupStore() en Apps Script.");
-  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
-  let sheet = spreadsheet.getSheetByName("Productos");
-  if (!sheet) {
-    sheet = spreadsheet.insertSheet("Productos");
+  const properties = PropertiesService.getScriptProperties();
+  let spreadsheetId = properties.getProperty("SPREADSHEET_ID");
+  let spreadsheet;
+  if (spreadsheetId) {
+    spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  } else {
+    spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    if (!spreadsheet) throw new Error("No hay una hoja de c?lculo configurada.");
+    spreadsheetId = spreadsheet.getId();
+    properties.setProperty("SPREADSHEET_ID", spreadsheetId);
   }
+  let sheet = spreadsheet.getSheetByName("Productos");
+  if (!sheet) sheet = spreadsheet.insertSheet("Productos");
   ensureProductSchema_(sheet);
   return sheet;
 }
 
 function ensureProductSchema_(sheet) {
+  const legacy = ["id", "name", "category", "price", "description", "tag", "image", "imageFileId", "imageFolderId", "createdAt"];
+  const older = ["id", "name", "category", "price", "description", "tag", "image", "imageFileId", "createdAt"];
+  const imageHeaders = ["id", "name", "category", "price", "description", "tag", "imagePreview", "imageUrl", "imageFileId", "imageFolderId", "createdAt"];
+  const jsonHeaders = ["id", "name", "category", "price", "description", "tag", "imagePreview", "imageUrl", "imageFileId", "imageFolderId", "createdAt", "imagesJson", "publicId"];
+
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, PRODUCT_HEADERS.length).setValues([PRODUCT_HEADERS]);
     sheet.setFrozenRows(1);
@@ -420,36 +457,36 @@ function ensureProductSchema_(sheet) {
     return;
   }
   let headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
-  if (headers.length === OLDER_PRODUCT_HEADERS.length && headers.every((header, index) => header === OLDER_PRODUCT_HEADERS[index])) {
+  const same = function (a, b) { return a.length === b.length && a.every(function (h, i) { return h === b[i]; }); };
+
+  if (same(headers, older)) {
     sheet.insertColumnBefore(9);
-    sheet.getRange(1, 1, 1, LEGACY_PRODUCT_HEADERS.length).setValues([LEGACY_PRODUCT_HEADERS]);
-    headers = LEGACY_PRODUCT_HEADERS;
+    sheet.getRange(1, 1, 1, legacy.length).setValues([legacy]);
+    headers = legacy;
   }
-  if (headers.length === LEGACY_PRODUCT_HEADERS.length && headers.every((header, index) => header === LEGACY_PRODUCT_HEADERS[index])) {
+  if (same(headers, legacy)) {
     sheet.insertColumnBefore(7);
-    sheet.getRange(1, 1, 1, IMAGE_PRODUCT_HEADERS.length).setValues([IMAGE_PRODUCT_HEADERS]);
-    sheet.getRange(1, 1, 1, IMAGE_PRODUCT_HEADERS.length).setFontWeight("bold");
+    sheet.getRange(1, 1, 1, imageHeaders.length).setValues([imageHeaders]);
+    sheet.getRange(1, 1, 1, imageHeaders.length).setFontWeight("bold");
     sheet.setColumnWidth(7, 110);
     const productCount = sheet.getLastRow() - 1;
     if (productCount > 0) {
       const rows = sheet.getRange(2, 7, productCount, 5).getValues();
-      const urls = rows.map(row => [row[2] ? driveImageUrl_(row[2]) : String(row[1] || "")]);
+      const urls = rows.map(function (row) { return [row[2] ? driveImageUrl_(row[2]) : String(row[1] || "")]; });
       sheet.getRange(2, 8, productCount, 1).setValues(urls);
-      sheet.getRange(2, 7, productCount, 1).setFormulas(
-        urls.map((value, index) => ["=IMAGE(H" + (index + 2) + ")"])
-      );
+      sheet.getRange(2, 7, productCount, 1).setFormulas(urls.map(function (value, index) { return ["=IMAGE(H" + (index + 2) + ")"]; }));
       sheet.setRowHeights(2, productCount, 90);
     }
-    headers = IMAGE_PRODUCT_HEADERS;
+    headers = imageHeaders;
   }
-  if (headers.length === IMAGE_PRODUCT_HEADERS.length && headers.every((header, index) => header === IMAGE_PRODUCT_HEADERS[index])) {
-    sheet.insertColumnsAfter(IMAGE_PRODUCT_HEADERS.length, 2);
-    sheet.getRange(1, 1, 1, PRODUCT_HEADERS.length).setValues([PRODUCT_HEADERS]);
-    sheet.getRange(1, 1, 1, PRODUCT_HEADERS.length).setFontWeight("bold");
+  if (same(headers, imageHeaders)) {
+    sheet.insertColumnsAfter(imageHeaders.length, 2);
+    sheet.getRange(1, 1, 1, jsonHeaders.length).setValues([jsonHeaders]);
+    sheet.getRange(1, 1, 1, jsonHeaders.length).setFontWeight("bold");
     const productCount = sheet.getLastRow() - 1;
     if (productCount > 0) {
-      const rows = sheet.getRange(2, 1, productCount, IMAGE_PRODUCT_HEADERS.length).getValues();
-      const extras = rows.map((row, index) => {
+      const rows = sheet.getRange(2, 1, productCount, imageHeaders.length).getValues();
+      const extras = rows.map(function (row, index) {
         const url = row[7] ? (row[8] ? driveImageUrl_(row[8]) : String(row[7])) : "";
         return [url ? JSON.stringify([{ url: url, fileId: String(row[8] || "") }]) : "[]", "p" + (index + 1)];
       });
@@ -458,12 +495,22 @@ function ensureProductSchema_(sheet) {
     } else {
       PropertiesService.getScriptProperties().setProperty("NEXT_PUBLIC_ID", "0");
     }
+    headers = jsonHeaders;
+  }
+  if (same(headers, jsonHeaders)) {
+    // Migrate imagesJson -> images pipe-separated
+    sheet.getRange(1, 12).setValue("images");
+    const productCount = sheet.getLastRow() - 1;
+    if (productCount > 0) {
+      const values = sheet.getRange(2, 12, productCount, 1).getValues();
+      const migrated = values.map(function (row) { return [parseImagesCell_(row[0]).join("|")]; });
+      sheet.getRange(2, 12, productCount, 1).setValues(migrated);
+    }
     headers = PRODUCT_HEADERS;
   }
-  if (headers.length !== PRODUCT_HEADERS.length || !headers.every((header, index) => header === PRODUCT_HEADERS[index])) {
+  if (!same(headers, PRODUCT_HEADERS)) {
     throw new Error("La pestaña Productos tiene columnas distintas a las esperadas. Revisa sus encabezados antes de continuar.");
   }
-
   sheet.setColumnWidth(7, 110);
 }
 
@@ -494,7 +541,6 @@ function validateImageData_(dataUrl) {
   const raw = String(dataUrl || "");
   const match = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([\s\S]+)$/i.exec(raw);
   if (!match) throw new Error("Formato de imagen no soportado. Usa JPG, PNG, WebP o GIF.");
-
   const mime = match[1].toLowerCase().replace("image/jpg", "image/jpeg");
   const base64 = match[2].replace(/\s/g, "");
   if (!base64 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(base64) || base64.length % 4 !== 0) {
@@ -506,34 +552,22 @@ function validateImageData_(dataUrl) {
   if (!hasImageSignature_(base64, mime)) {
     throw new Error("El contenido del archivo no coincide con su formato de imagen.");
   }
-
-  return {
-    mime: mime,
-    base64: base64,
-    ext: mime === "image/jpeg" ? "jpg" : mime.split("/")[1],
-    bytes: bytes
-  };
+  return { mime: mime, base64: base64, ext: mime === "image/jpeg" ? "jpg" : mime.split("/")[1], bytes: bytes };
 }
 
 function hasImageSignature_(base64, mime) {
   if (base64.length < 16) return false;
   let header;
-  try {
-    header = Utilities.base64Decode(base64.slice(0, 16)).map(function (value) {
-      return value & 255;
-    });
-  } catch (error) {
-    return false;
-  }
+  try { header = Utilities.base64Decode(base64.slice(0, 16)).map(function (value) { return value & 255; }); } catch (error) { return false; }
   if (mime === "image/jpeg") return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
   if (mime === "image/png") return header.slice(0, 8).join(",") === "137,80,78,71,13,10,26,10";
   if (mime === "image/gif") {
-    const signature = header.slice(0, 6).map(value => String.fromCharCode(value)).join("");
+    const signature = header.slice(0, 6).map(function (value) { return String.fromCharCode(value); }).join("");
     return signature === "GIF87a" || signature === "GIF89a";
   }
   if (mime === "image/webp") {
-    const riff = header.slice(0, 4).map(value => String.fromCharCode(value)).join("");
-    const webp = header.slice(8, 12).map(value => String.fromCharCode(value)).join("");
+    const riff = header.slice(0, 4).map(function (value) { return String.fromCharCode(value); }).join("");
+    const webp = header.slice(8, 12).map(function (value) { return String.fromCharCode(value); }).join("");
     return riff === "RIFF" && webp === "WEBP";
   }
   return false;
@@ -560,7 +594,7 @@ function deleteImage_(url) {
 
 function sha256_(value) {
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8);
-  return bytes.map(byte => {
+  return bytes.map(function (byte) {
     const unsigned = (byte + 256) % 256;
     return ("0" + unsigned.toString(16)).slice(-2);
   }).join("");
@@ -576,8 +610,7 @@ function validJsonpCallback_(value) {
 }
 
 function jsonpOutput_(callback, value) {
-  return ContentService.createTextOutput(callback + "(" + JSON.stringify(value) + ");")
-    .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  return ContentService.createTextOutput(callback + "(" + JSON.stringify(value) + ");").setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
 function driveImageUrl_(fileId) {
