@@ -7,6 +7,7 @@
   const loginPanel = document.getElementById("loginPanel");
   const dashboard = document.getElementById("dashboard");
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+  let currentProducts = [];
   let toastTimer;
 
   function message(id, text) {
@@ -36,12 +37,16 @@
     list.innerHTML = '<p class="empty-inventory">Cargando catálogo…</p>';
     const result = await api("adminProducts");
     const products = result.products || [];
+    currentProducts = products;
+    const categories = [...new Set(products.map(product => String(product.category || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+    document.getElementById("categoryOptions").innerHTML = categories.map(category => `<option value="${esc(category)}"></option>`).join("");
     list.innerHTML = products.length ? products.map(product => `
       <div class="admin-product">
         <img src="${esc(product.image)}" alt="">
         <div><strong>${esc(product.name)}</strong><small>${esc(product.category)} · ${new Intl.NumberFormat("es", { style: "currency", currency: "USD" }).format(Number(product.price) || 0)}</small></div>
-        <button type="button" data-delete="${esc(product.id)}">Eliminar</button>
+        <div class="admin-product-actions"><button type="button" data-edit="${esc(product.id)}">Editar</button><button type="button" data-delete="${esc(product.id)}">Eliminar</button></div>
       </div>`).join("") : '<p class="empty-inventory">Todavía no hay productos publicados.</p>';
+    list.querySelectorAll("[data-edit]").forEach(button => button.addEventListener("click", () => openEditor(button.dataset.edit)));
     list.querySelectorAll("[data-delete]").forEach(button => button.addEventListener("click", async () => {
       if (!window.confirm("¿Eliminar este producto del catálogo?")) return;
       button.disabled = true;
@@ -55,6 +60,106 @@
       }
     }));
   }
+
+  function closeEditor() {
+    document.getElementById("editBackdrop").hidden = true;
+    document.getElementById("editProductForm").reset();
+  }
+
+  function openEditor(productId) {
+    const product = currentProducts.find(item => item.id === productId);
+    if (!product) return;
+    const form = document.getElementById("editProductForm");
+    form.elements.id.value = product.id;
+    form.elements.name.value = product.name || "";
+    form.elements.category.value = product.category || "";
+    form.elements.price.value = product.price || 0;
+    form.elements.description.value = product.description || "";
+    message("editMessage", "");
+    const images = Array.isArray(product.images) ? product.images : (product.image ? [product.image] : []);
+    document.getElementById("editImages").innerHTML = images.length ? images.map((url, index) => `
+      <div class="edit-image"><img src="${esc(url)}" alt="Imagen ${index + 1}"><button type="button" data-remove-image="${esc(url)}" aria-label="Eliminar imagen ${index + 1}">×</button></div>`).join("") : '<small class="field-help">Este producto no tiene imágenes.</small>';
+    document.getElementById("editBackdrop").hidden = false;
+  }
+
+  async function removeEditorImage(button) {
+    if (!window.confirm("¿Eliminar esta imagen del producto?")) return;
+    button.disabled = true;
+    try {
+      const form = document.getElementById("editProductForm");
+      await api("deleteProductImage", { productId: form.elements.id.value, imageUrl: button.dataset.removeImage });
+      await loadProducts();
+      openEditor(form.elements.id.value);
+      toast("Imagen eliminada.");
+    } catch (error) {
+      button.disabled = false;
+      message("editMessage", error.message);
+    }
+  }
+
+  document.getElementById("closeEdit").addEventListener("click", closeEditor);
+  document.getElementById("cancelEdit").addEventListener("click", closeEditor);
+  document.getElementById("editBackdrop").addEventListener("click", event => {
+    if (event.target.id === "editBackdrop") closeEditor();
+  });
+  document.getElementById("editImages").addEventListener("click", event => {
+    const button = event.target.closest("[data-remove-image]");
+    if (button) removeEditorImage(button);
+  });
+
+  document.getElementById("editProductForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector('button[type="submit"]');
+    const values = Object.fromEntries(new FormData(form));
+    const files = Array.from(form.elements.images.files || []);
+    if (files.length > 15) {
+      message("editMessage", "Puedes agregar hasta 15 imágenes por producto.");
+      return;
+    }
+    const editedProduct = currentProducts.find(item => item.id === values.id);
+    const existingImages = editedProduct ? ((Array.isArray(editedProduct.images) ? editedProduct.images : (editedProduct.image ? [editedProduct.image] : [])).length) : 0;
+    if (existingImages + files.length > 15) {
+      message("editMessage", `Este producto tendría ${existingImages + files.length} imágenes. El máximo permitido es 15.`);
+      return;
+    }
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    const invalidFile = files.find(file => !allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024);
+    if (invalidFile) {
+      message("editMessage", `${invalidFile.name}: usa JPG, PNG, WebP o GIF de hasta 5 MB.`);
+      return;
+    }
+    submit.disabled = true;
+    message("editMessage", "Guardando cambios…");
+    try {
+      await api("updateProduct", {
+        id: values.id,
+        product: {
+          name: values.name,
+          category: values.category,
+          price: Number(values.price),
+          description: values.description
+        }
+      });
+      for (let index = 0; index < files.length; index += 1) {
+        message("editMessage", `Subiendo imagen ${index + 1} de ${files.length}…`);
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error(`No se pudo leer ${files[index].name}.`));
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsDataURL(files[index]);
+        });
+        await api("addProductImage", { productId: values.id, imageDataUrl: dataUrl });
+      }
+      await loadProducts();
+      closeEditor();
+      toast("Producto actualizado.");
+    } catch (error) {
+      message("editMessage", error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
 
   async function loadSettings() {
     const result = await api("getSettings");
@@ -92,8 +197,8 @@
     const form = event.currentTarget;
     const submit = form.querySelector("button");
     const files = Array.from(form.elements.images.files || []);
-    if (!files.length || files.length > 10) {
-      message("productMessage", "Selecciona entre 1 y 10 imágenes.");
+    if (!files.length || files.length > 15) {
+      message("productMessage", "Selecciona entre 1 y 15 imágenes.");
       return;
     }
     const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -113,8 +218,7 @@
           name: values.name,
           category: values.category,
           price: Number(values.price),
-          description: values.description,
-          tag: values.tag
+          description: values.description
         }
       });
       productId = created.id;

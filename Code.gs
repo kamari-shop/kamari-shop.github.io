@@ -1,7 +1,8 @@
 ﻿const PRODUCT_HEADERS = ["id", "name", "category", "price", "description", "tag", "imagePreview", "imageUrl", "imageFileId", "imageFolderId", "createdAt", "images", "publicId"];
 const SESSION_TTL_SECONDS = 21600;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const MAX_PRODUCT_IMAGES = 10;
+const MAX_PRODUCT_IMAGES = 15;
+const MAX_DESCRIPTION_CHARS = 1000;
 const DEFAULT_SPREADSHEET_ID = "";
 const DEFAULT_DRIVE_FOLDER_ID = "";
 
@@ -90,6 +91,14 @@ function doPost(e) {
       case "deleteProduct":
         requireSession_(request.token);
         result = deleteProduct_(request.id);
+        break;
+      case "updateProduct":
+        requireSession_(request.token);
+        result = updateProduct_(request.id, request.product);
+        break;
+      case "deleteProductImage":
+        requireSession_(request.token);
+        result = deleteProductImage_(request.productId, request.imageUrl);
         break;
       case "getSettings":
         requireSession_(request.token);
@@ -210,13 +219,15 @@ function readProducts() {
     const imageUrls = parseImagesCell_(row[11]);
     const primaryImage = imageUrls[0] || (row[8] ? driveImageUrl_(row[8]) : String(row[7] || ""));
     const images = imageUrls.length ? imageUrls : (primaryImage ? [primaryImage] : []);
+    const createdAt = row[10] instanceof Date ? row[10].getTime() : new Date(row[10]).getTime();
+    const isNew = Number.isFinite(createdAt) && Date.now() - createdAt < 24 * 60 * 60 * 1000;
     return {
       id: String(row[0]),
       name: String(row[1]),
       category: String(row[2]),
       price: Number(row[3]) || 0,
       description: String(row[4]),
-      tag: String(row[5]),
+      tag: isNew ? "Nuevo" : "",
       image: primaryImage,
       images: images,
       imageFileId: String(row[8] || ""),
@@ -246,8 +257,8 @@ function createProduct_(product) {
       productName,
       String(product.category).trim().slice(0, 40),
       price,
-      String(product.description || "").trim().slice(0, 240),
-      String(product.tag || "").trim().slice(0, 25),
+      String(product.description || "").trim().slice(0, MAX_DESCRIPTION_CHARS),
+      "",
       "",
       "",
       "",
@@ -284,7 +295,7 @@ function addProductImage_(productId, imageDataUrl) {
     if (index < 0) throw new Error("No se encontró el producto al que pertenece esta imagen.");
     const row = rows[index];
     const images = parseImagesCell_(row[11]);
-    if (images.length >= MAX_PRODUCT_IMAGES) throw new Error("Cada producto admite hasta 10 imágenes.");
+    if (images.length >= MAX_PRODUCT_IMAGES) throw new Error("Cada producto admite hasta 15 imágenes.");
     const folderId = String(row[9] || "");
     if (!folderId) throw new Error("El producto no tiene una carpeta de imágenes asignada.");
     const folder = DriveApp.getFolderById(folderId);
@@ -320,6 +331,80 @@ function addProduct_(product) {
     deleteProduct_(created.id);
     throw error;
   }
+}
+
+function updateProduct_(id, product) {
+  if (!product) throw new Error("Faltan los datos del producto.");
+  const name = String(product.name || "").trim().slice(0, 80);
+  const category = String(product.category || "").trim().slice(0, 40);
+  const description = String(product.description || "").trim().slice(0, MAX_DESCRIPTION_CHARS);
+  const price = Number(product.price);
+  if (!name || !category) throw new Error("El nombre y la categoría son obligatorios.");
+  if (!Number.isFinite(price) || price < 0) throw new Error("El precio debe ser un número válido mayor o igual a cero.");
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = getProductsSheet_();
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) throw new Error("El producto no existe.");
+    const rows = sheet.getRange(2, 1, lastRow - 1, PRODUCT_HEADERS.length).getValues();
+    const index = rows.findIndex(function (row) { return String(row[0]) === String(id); });
+    if (index < 0) throw new Error("El producto no existe.");
+    const row = rows[index];
+    const productRow = index + 2;
+    sheet.getRange(productRow, 2, 1, 4).setValues([[name, category, price, description]]);
+    sheet.getRange(productRow, 6).setValue("");
+    if (row[9]) {
+      try {
+        const publicId = String(row[12] || "");
+        DriveApp.getFolderById(String(row[9])).setName(name + " - " + publicId);
+      } catch (error) {
+        console.error("Could not rename the product folder: " + error.message);
+      }
+    }
+    bumpCatalogVersion_();
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteProductImage_(productId, imageUrl) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = getProductsSheet_();
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) throw new Error("El producto no existe.");
+    const rows = sheet.getRange(2, 1, lastRow - 1, PRODUCT_HEADERS.length).getValues();
+    const index = rows.findIndex(function (row) { return String(row[0]) === String(productId); });
+    if (index < 0) throw new Error("El producto no existe.");
+    const row = rows[index];
+    const images = parseImagesCell_(row[11]);
+    const target = String(imageUrl || "");
+    const remaining = images.filter(function (url) { return url !== target; });
+    if (remaining.length === images.length) throw new Error("La imagen no pertenece a este producto.");
+    deleteImage_(target);
+    const productRow = index + 2;
+    sheet.getRange(productRow, 12).setValue(remaining.join("|"));
+    if (remaining.length) {
+      sheet.getRange(productRow, 8, 1, 2).setValues([[remaining[0], getImageFileId_(remaining[0])]]);
+      sheet.getRange(productRow, 7).setFormula("=IMAGE(H" + productRow + ")");
+    } else {
+      sheet.getRange(productRow, 7).clearContent();
+      sheet.getRange(productRow, 8, 1, 2).clearContent();
+    }
+    bumpCatalogVersion_();
+    return { ok: true, count: remaining.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getImageFileId_(url) {
+  const match = String(url || "").match(/\/d\/([^\/=]+)/);
+  return match ? match[1] : "";
 }
 
 function nextPublicId_() {
