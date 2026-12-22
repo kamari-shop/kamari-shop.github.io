@@ -330,7 +330,6 @@
   }
 
   async function loadCatalog() {
-    clearLegacyCatalogCache();
     const url = window.KAMARI_CONFIG && window.KAMARI_CONFIG.scriptUrl;
     if (!url) {
       renderCategories();
@@ -342,7 +341,7 @@
     }
     setStatus("Cargando catálogo…");
     try {
-      const data = await window.KAMARI_API.jsonp(`${url}?action=products`);
+      const data = await window.KAMARI_API.jsonp(`${url}?action=products&_=${Date.now()}`);
       if (!data || data.ok !== true) throw new Error(data && data.error ? data.error : "No se pudo leer el catálogo.");
       if (!Array.isArray(data.products)) throw new Error("El catálogo no tiene el formato esperado.");
       products = data.products.map(product => ({
@@ -448,4 +447,10 @@
   renderCart();
   syncProductRoute();
   loadCatalog();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) loadCatalog();
+  });
+  window.setInterval(() => {
+    if (!document.hidden) loadCatalog();
+  }, 5000);
 })();

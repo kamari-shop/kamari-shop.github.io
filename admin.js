@@ -52,11 +52,15 @@
       </div>`).join("") : '<p class="empty-inventory">Todavía no hay productos publicados.</p>';
     list.querySelectorAll("[data-available]").forEach(button => button.addEventListener("click", async () => {
       button.disabled = true;
+      const nextAvailable = button.dataset.state === "false";
+      button.dataset.state = nextAvailable ? "true" : "false";
+      button.textContent = nextAvailable ? "Disponible" : "No disponible";
+      button.classList.toggle("is-available", nextAvailable);
+      button.classList.toggle("is-unavailable", !nextAvailable);
       try {
-        const available = button.dataset.state === "false";
-        await api("setProductAvailability", { id: button.dataset.available, available });
+        await api("setProductAvailability", { id: button.dataset.available, available: nextAvailable });
         await loadProducts();
-        toast(available ? "Producto marcado como disponible." : "Producto marcado como no disponible.");
+        toast(nextAvailable ? "Producto marcado como disponible." : "Producto marcado como no disponible.");
       } catch (error) {
         button.disabled = false;
         toast(error.message);
@@ -323,6 +327,9 @@
       setLoggedIn(false);
       message("loginMessage", `Tu sesión expiró o no se pudo validar. ${error.message}`);
     });
+    window.setInterval(() => {
+      if (!document.hidden) loadProducts().catch(error => console.error("No se pudo actualizar el panel.", error));
+    }, 3000);
   } else {
     setLoggedIn(false);
   }
