@@ -97,7 +97,11 @@
   }
 
   function getFilteredProducts() {
-    return products.filter(product => (activeCategory === "Todo" || product.category === activeCategory)
+    return [...products].sort((a, b) => {
+      const aPublic = Number(String(a.publicId || "").replace(/\D/g, "")) || 0;
+      const bPublic = Number(String(b.publicId || "").replace(/\D/g, "")) || 0;
+      return bPublic - aPublic;
+    }).filter(product => (activeCategory === "Todo" || product.category === activeCategory)
       && `${product.name} ${product.category} ${product.description}`.toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es")));
   }
 
@@ -263,7 +267,7 @@
   }
 
   function renderCart() {
-    const available = cart.filter(item => products.some(product => product.id === item.id));
+    const available = cart.filter(item => products.some(product => product.id === item.id && product.available !== false));
     if (available.length !== cart.length) {
       cart = available;
       try { localStorage.setItem(cartKey, JSON.stringify(cart)); } catch (error) { /* ignore */ }

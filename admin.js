@@ -155,10 +155,10 @@
           name: values.name,
           category: values.category,
           price: Number(values.price),
-          description: values.description
+          description: values.description,
+          available: form.elements.available.checked
         }
       });
-      await api("setProductAvailability", { id: values.id, available: form.elements.available.checked });
       for (let index = 0; index < files.length; index += 1) {
         message("editMessage", `Subiendo imagen ${index + 1} de ${files.length}…`);
         const dataUrl = await new Promise((resolve, reject) => {
@@ -236,7 +236,8 @@
           name: values.name,
           category: values.category,
           price: Number(values.price),
-          description: values.description
+          description: values.description,
+          available: form.elements.available.checked
         }
       });
       productId = created.id;
