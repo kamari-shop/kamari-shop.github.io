@@ -43,9 +43,25 @@
     list.innerHTML = products.length ? products.map(product => `
       <div class="admin-product">
         <img src="${esc(product.image)}" alt="">
-        <div><strong>${esc(product.name)}</strong><small>${esc(product.category)} · ${new Intl.NumberFormat("es", { style: "currency", currency: "USD" }).format(Number(product.price) || 0)}</small></div>
-        <div class="admin-product-actions"><button type="button" data-edit="${esc(product.id)}">Editar</button><button type="button" data-delete="${esc(product.id)}">Eliminar</button></div>
+        <div><strong>${esc(product.name)}</strong><small>${esc(product.category)} · ${new Intl.NumberFormat("es", { style: "currency", currency: "USD" }).format(Number(product.price) || 0)} · ${product.available === false ? "No disponible" : "Disponible"}</small></div>
+        <div class="admin-product-actions">
+          <button type="button" class="availability-button" data-available="${esc(product.id)}" data-state="${product.available === false ? "false" : "true"}">${product.available === false ? "Marcar disponible" : "Marcar no disponible"}</button>
+          <button type="button" data-edit="${esc(product.id)}">Editar</button>
+          <button type="button" data-delete="${esc(product.id)}">Eliminar</button>
+        </div>
       </div>`).join("") : '<p class="empty-inventory">Todavía no hay productos publicados.</p>';
+    list.querySelectorAll("[data-available]").forEach(button => button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const available = button.dataset.state === "false";
+        await api("setProductAvailability", { id: button.dataset.available, available });
+        await loadProducts();
+        toast(available ? "Producto marcado como disponible." : "Producto marcado como no disponible.");
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message);
+      }
+    }));
     list.querySelectorAll("[data-edit]").forEach(button => button.addEventListener("click", () => openEditor(button.dataset.edit)));
     list.querySelectorAll("[data-delete]").forEach(button => button.addEventListener("click", async () => {
       if (!window.confirm("¿Eliminar este producto del catálogo?")) return;
@@ -75,6 +91,7 @@
     form.elements.category.value = product.category || "";
     form.elements.price.value = product.price || 0;
     form.elements.description.value = product.description || "";
+    if (form.elements.available) form.elements.available.checked = product.available !== false;
     message("editMessage", "");
     const images = Array.isArray(product.images) ? product.images : (product.image ? [product.image] : []);
     document.getElementById("editImages").innerHTML = images.length ? images.map((url, index) => `
@@ -141,6 +158,7 @@
           description: values.description
         }
       });
+      await api("setProductAvailability", { id: values.id, available: form.elements.available.checked });
       for (let index = 0; index < files.length; index += 1) {
         message("editMessage", `Subiendo imagen ${index + 1} de ${files.length}…`);
         const dataUrl = await new Promise((resolve, reject) => {
@@ -222,6 +240,7 @@
         }
       });
       productId = created.id;
+      await api("setProductAvailability", { id: productId, available: form.elements.available.checked });
 
       for (let index = 0; index < files.length; index += 1) {
         message("productMessage", `Subiendo imagen ${index + 1} de ${files.length}…`);

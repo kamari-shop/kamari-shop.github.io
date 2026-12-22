@@ -110,6 +110,10 @@
   }
 
   function productWhatsApp(product) {
+    if (product.available === false) {
+      showToast("Este producto no está disponible actualmente.");
+      return;
+    }
     const phone = String((window.KAMARI_CONFIG || {}).contactPhone || "").replace(/\D/g, "");
     if (!phone) {
       showToast("La tienda aún no configuró su número de WhatsApp.");
@@ -144,15 +148,15 @@
           <button class="product-open" type="button" data-open="${escapeHtml(getPublicId(product))}" aria-label="Ver detalle de ${escapeHtml(product.name)}">
             <img class="product-image" src="${escapeHtml(product.image || "icon/image.jpg")}" alt="${escapeHtml(product.name)}" loading="lazy">
           </button>
-          ${product.tag ? `<span class="product-tag">${escapeHtml(product.tag)}</span>` : ""}
-          <button class="favorite-button" type="button" data-add="${escapeHtml(product.id)}" aria-label="Añadir ${escapeHtml(product.name)} al carrito">♡</button>
+          ${product.available === false ? '<span class="product-tag unavailable-tag">No disponible</span>' : (product.tag ? `<span class="product-tag">${escapeHtml(product.tag)}</span>` : "")}
+          <button class="favorite-button" type="button" data-add="${escapeHtml(product.id)}" aria-label="${product.available === false ? "Producto no disponible" : `Añadir ${escapeHtml(product.name)} al carrito`}" ${product.available === false ? "disabled" : ""}>♡</button>
         </div>
         <div class="product-info">
           <span class="product-category">${escapeHtml(product.category)}</span>
           <h3><button class="product-title" type="button" data-open="${escapeHtml(getPublicId(product))}">${escapeHtml(product.name)}</button></h3>
           <p class="product-description">${escapeHtml(product.description || "")}</p>
-          <div class="product-bottom"><span class="product-price">${money(product.price)}</span><button class="add-cart" type="button" data-add="${escapeHtml(product.id)}" aria-label="Añadir al carrito">+</button></div>
-          <button class="product-whatsapp" type="button" data-whatsapp="${escapeHtml(product.id)}">Consultar por WhatsApp <span>↗</span></button>
+          <div class="product-bottom"><span class="product-price">${money(product.price)}</span><button class="add-cart" type="button" data-add="${escapeHtml(product.id)}" aria-label="Añadir al carrito" ${product.available === false ? "disabled" : ""}>+</button></div>
+          <button class="product-whatsapp${product.available === false ? " unavailable" : ""}" type="button" data-whatsapp="${escapeHtml(product.id)}" ${product.available === false ? "disabled" : ""}>${product.available === false ? "No disponible" : "Consultar por WhatsApp"} <span>${product.available === false ? "—" : "↗"}</span></button>
         </div>
       </article>`).join("");
     grid.querySelectorAll("[data-add]").forEach(button => button.addEventListener("click", () => addToCart(button.dataset.add)));
@@ -195,8 +199,14 @@
       document.getElementById("detailImageCount").textContent = `${index + 1} / ${safeImages.length} imágenes`;
       thumbnails.querySelectorAll(".detail-thumbnail").forEach(item => item.classList.toggle("active", item === button));
     }));
-    document.getElementById("detailAddCart").onclick = () => addToCart(product.id);
-    document.getElementById("detailWhatsApp").onclick = () => productWhatsApp(product);
+    const detailAddCart = document.getElementById("detailAddCart");
+    const detailWhatsApp = document.getElementById("detailWhatsApp");
+    detailAddCart.disabled = product.available === false;
+    detailAddCart.textContent = product.available === false ? "Producto no disponible" : "Guardar en mi carrito ＋";
+    detailWhatsApp.disabled = product.available === false;
+    detailWhatsApp.textContent = product.available === false ? "No disponible" : "Consultar por WhatsApp ↗";
+    detailAddCart.onclick = product.available === false ? null : () => addToCart(product.id);
+    detailWhatsApp.onclick = product.available === false ? null : () => productWhatsApp(product);
     dialog.hidden = false;
     syncBodyScroll();
     document.getElementById("closeDetail").focus();
@@ -244,7 +254,7 @@
 
   function addToCart(id) {
     const product = products.find(item => item.id === id);
-    if (!product) return;
+    if (!product || product.available === false) return;
     const existing = cart.find(item => item.id === id);
     if (existing) existing.quantity += 1;
     else cart.push({ id, quantity: 1 });
