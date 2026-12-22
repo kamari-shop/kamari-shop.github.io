@@ -345,7 +345,10 @@
       const data = await window.KAMARI_API.jsonp(`${url}?action=products`);
       if (!data || data.ok !== true) throw new Error(data && data.error ? data.error : "No se pudo leer el catálogo.");
       if (!Array.isArray(data.products)) throw new Error("El catálogo no tiene el formato esperado.");
-      products = data.products;
+      products = data.products.map(product => ({
+        ...product,
+        available: product.available !== false
+      }));
       applyPublicSettings(data.settings);
       renderCategories();
       renderProducts();

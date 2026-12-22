@@ -45,7 +45,7 @@
         <img src="${esc(product.image)}" alt="">
         <div><strong>${esc(product.name)}</strong><small>${esc(product.category)} · ${new Intl.NumberFormat("es", { style: "currency", currency: "USD" }).format(Number(product.price) || 0)} · ${product.available === false ? "No disponible" : "Disponible"}</small></div>
         <div class="admin-product-actions">
-          <button type="button" class="availability-button" data-available="${esc(product.id)}" data-state="${product.available === false ? "false" : "true"}">${product.available === false ? "Marcar disponible" : "Marcar no disponible"}</button>
+          <button type="button" class="availability-button ${product.available === false ? "is-unavailable" : "is-available"}" data-available="${esc(product.id)}" data-state="${product.available === false ? "false" : "true"}">${product.available === false ? "No disponible" : "Disponible"}</button>
           <button type="button" data-edit="${esc(product.id)}">Editar</button>
           <button type="button" data-delete="${esc(product.id)}">Eliminar</button>
         </div>

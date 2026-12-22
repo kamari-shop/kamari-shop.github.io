@@ -21,7 +21,8 @@
       }
       window[callback] = result => finish(null, result);
       script.onerror = () => finish(new Error("No se pudo conectar con el servicio."));
-      script.src = `${url}${url.includes("?") ? "&" : "?"}callback=${callback}`;
+      const separator = url.includes("?") ? "&" : "?";
+      script.src = `${url}${separator}callback=${callback}&_=${Date.now()}`;
       document.head.appendChild(script);
     });
   }
